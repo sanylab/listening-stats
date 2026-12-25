@@ -74,7 +74,7 @@ export function toRow({ listened_at, recording_msid, track_metadata: meta = {} }
 
 // Holt alle Listens ab `until`, neueste zuerst. Was nach einer Seite noch fehlt, wird nach Zeit
 // in Stücke geteilt, die gleichzeitig laden. Wird ein Platz frei, teilt sich das nächste Stück.
-// onSave({rows, todo}) bekommt alle 5 Sekunden und bei einem Fehler den Zwischenstand.
+// onSave({rows, todo}) bekommt nach der ersten Seite, dann alle 2 Sekunden und bei einem Fehler den Zwischenstand.
 // Als `part` übergeben geht es damit weiter: todo sind die Stücke [from, to], die noch fehlen.
 export async function fetchListens(name, until, onProgress, part, onSave) {
 	const rows = part?.rows ?? [];
@@ -82,7 +82,7 @@ export async function fetchListens(name, until, onProgress, part, onSave) {
 	const todo = new Set();
 	let free = PARALLEL;
 	let failed = false;
-	let savedAt = Date.now();
+	let savedAt = 0;
 	const save = () => onSave?.({ rows, todo: [...todo] });
 
 	// lädt from <= Zeit < to
@@ -128,7 +128,7 @@ export async function fetchListens(name, until, onProgress, part, onSave) {
 		const parts = Math.max(1, Math.min(free, Math.ceil(rest / (newest - oldest + 1))));
 		const edge = (i) => (i === parts ? from : Math.round(next - (rest * i) / parts));
 		const pieces = Array.from({ length: parts }, (_, i) => range(edge(i + 1), edge(i)));
-		if (!failed && Date.now() - savedAt > 5000) {
+		if (!failed && Date.now() - savedAt > 2000) {
 			savedAt = Date.now();
 			save();
 		}
