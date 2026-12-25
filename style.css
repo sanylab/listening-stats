@@ -1,0 +1,170 @@
+/* Immer dunkel. Diagramm-Farben: die dunklen Stufen einer geprüften Palette. */
+:root {
+	color-scheme: dark;
+	--page: #111113;
+	--card: #1c1c20;
+	--ink: #efefef;
+	--muted: #a0a0a8;
+	--line: #2a2a2f;
+	--series-1: #338ced;
+	--series-2: #e76624;
+	--series-3: #00a888;
+	--series-4: #d28e05;
+	--series-5: #e24d8b;
+	--series-6: #0aac23;
+	--series-7: #9887ef;
+	--series-8: #eb6263;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhone quer: Schrift nicht aufblasen */
+[hidden] { display: none !important; }
+
+body {
+	margin: 0 auto;
+	max-width: 1080px;
+	padding: 0 20px 48px;
+	background: var(--page);
+	color: var(--ink);
+	/* Schrift des Geräts. Nur die Stärken 400 und 600: 500 gibt es nicht überall (bei Windows wird sie dünn) */
+	font: 400 16px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+a { color: inherit; }
+h1, h2, h3 { font-weight: 600; line-height: 1.2; margin: 0 0 12px; overflow-wrap: anywhere; }
+h1 { font-size: clamp(28px, 5vw, 44px); margin-top: 24px; }
+h2 { font-size: 26px; }
+h3 { font-size: 16px; margin-top: 20px; }
+section { margin-top: 48px; min-width: 0; }
+small { display: block; font-size: 13px; color: var(--muted); }
+.muted { color: var(--muted); }
+.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 20px; padding: 12px 16px; border-radius: 8px; background: var(--card); font-size: 14px; }
+.ask p { flex: 1 1 280px; margin: 0; }
+.ask button { background: var(--page); font-size: 14px; }
+.error { background: var(--card); border-left: 3px solid var(--series-8); padding: 8px 12px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.brand { font-size: 18px; font-weight: 600; text-decoration: none; margin-right: auto; }
+#people { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 0; border-radius: 20px; background: var(--card); color: inherit; font: inherit; font-size: 14px; }
+.chip a { text-decoration: none; }
+.chip a:last-child { color: var(--muted); padding: 4px 8px; margin: -4px -8px -4px -4px; }
+#add { display: flex; gap: 8px; }
+input, button, select { font: inherit; font-size: 16px; color: inherit; }
+input { width: 210px; min-width: 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); }
+button, select { padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; }
+button.plain { border: 0; background: none; padding: 4px 0; color: var(--muted); font-size: 14px; text-decoration: underline; }
+button.chip { font-size: 14px; margin: 0 4px 4px 0; }
+.more { margin-top: 8px; }
+
+.dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.chip .dot { margin-right: 0; }
+
+/* Kopf und Kennzahlen */
+.hero { display: flex; align-items: center; gap: 28px; margin-top: 32px; }
+.hero h1 { margin: 0; }
+.hero p { margin: 4px 0; }
+.hero > div { min-width: 0; }
+.avatar { display: grid; place-items: center; flex: none; width: 128px; height: 128px; border-radius: 50%; font-size: 56px; font-weight: 600; color: #fff; }
+.summary { display: flex; justify-content: flex-end; align-items: flex-start; gap: 20px; margin-top: 32px; }
+.summary .numbers { flex: 1; }
+.period { min-width: 200px; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; }
+.numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 16px; margin: 0; }
+.numbers div { min-width: 0; }
+dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+dt { font-size: 14px; color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 32px; }
+.cards .numbers { grid-template-columns: 1fr 1fr; }
+.cards dd { font-size: 24px; }
+
+/* Cover: Anfangsbuchstabe als Platzhalter, Bild darüber */
+.cover { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; width: 100%; aspect-ratio: 1; border-radius: 8px; background: hsl(var(--hue) 28% 24%); color: hsl(var(--hue) 45% 78%); font-size: 44px; font-weight: 600; }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover.round { border-radius: 50%; }
+.cover.small { width: 48px; font-size: 18px; border-radius: 6px; }
+.cover.small.round { border-radius: 50%; }
+.cover.big { width: 200px; font-size: 72px; }
+
+/* Kacheln zum Seitwärtsblättern */
+.head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.head h2 { margin: 0 auto 0 0; }
+.head button { font-size: 14px; }
+.head .arrow { font-size: 20px; line-height: 1.2; padding: 4px 12px; }
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 170px; gap: 16px; margin: 0; padding: 0 0 8px; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; }
+.tiles li { scroll-snap-align: start; min-width: 0; }
+.tile { display: block; text-decoration: none; }
+.tile .cover { margin-bottom: 8px; }
+.tile strong { display: block; font-weight: 600; line-height: 1.3; }
+.tile strong, .tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.tile:hover .cover { filter: brightness(1.15); }
+a.tile:hover strong { text-decoration: underline; }
+
+/* Listen */
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 32px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { border-bottom: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; text-decoration: none; min-width: 0; }
+a.row:hover { background: var(--card); }
+.pos { flex: none; width: 2.5em; color: var(--muted); font-size: 14px; text-align: right; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.name > span { display: block; }
+.n { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.values { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; }
+
+/* Balkendiagramm */
+.area { position: relative; margin-top: 8px; padding-left: 44px; }
+.grid { position: absolute; inset: 0; pointer-events: none; }
+.grid span { position: absolute; left: 0; right: 0; top: 0; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); line-height: 1; padding-top: 2px; }
+.grid span:last-child { top: 50%; }
+.grid span:empty { display: none; }
+.plot { position: relative; display: flex; gap: min(2px, 0.3%); height: 170px; border-bottom: 1px solid var(--muted); touch-action: pan-y; }
+.plot div { flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.plot i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--bar); }
+.plot i.on { min-height: 2px; }
+.plot.dense { gap: 0; }
+.plot.dense i { border-radius: 0; }
+.plot div.hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.axis { position: relative; height: 18px; margin-left: 44px; font-size: 11px; color: var(--muted); }
+.axis span { position: absolute; top: 2px; white-space: nowrap; }
+.meter { display: block; height: 4px; margin-top: 6px; border-radius: 2px; }
+.genres { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 6px; }
+.genres .chip { font-size: 16px; }
+.genres .chip small { display: inline; }
+.hero a { text-underline-offset: 3px; }
+.clock { max-width: 440px; margin: 12px auto 0; }
+.clock svg { display: block; width: 100%; height: auto; }
+.clock line { stroke: var(--line); stroke-width: 0.6; }
+.clock .wedge { fill: var(--bar); stroke: var(--page); stroke-width: 0.8; }
+.clock .wedge.hover { filter: brightness(1.3); }
+.clock .hit { fill: transparent; }
+.clock text { fill: var(--muted); font-size: 9px; text-anchor: middle; }
+
+.table summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.table table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.table td { padding: 2px 24px 2px 0; }
+.table td + td { text-align: right; }
+#tip { position: fixed; z-index: 1; padding: 4px 10px; border-radius: 6px; background: var(--ink); color: var(--page); font-size: 13px; pointer-events: none; white-space: nowrap; }
+
+.loading { margin-top: 48px; }
+progress { width: 100%; accent-color: var(--series-1); }
+footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+footer p, footer ul { margin: 0 0 8px; max-width: 70ch; }
+footer ul { padding-left: 20px; }
+footer summary { cursor: pointer; padding: 4px 0; }
+footer button { margin-right: 16px; }
+
+@media (max-width: 600px) {
+	body { padding: 0 16px 40px; }
+	h2 { font-size: 22px; }
+	#add { width: 100%; }
+	#add input { flex: 1; }
+	.hero { gap: 16px; }
+	.avatar { width: 72px; height: 72px; font-size: 32px; }
+	.cover.big { width: 120px; font-size: 44px; }
+	.summary { flex-direction: column-reverse; align-items: stretch; }
+	.numbers { grid-template-columns: 1fr 1fr; }
+	dd { font-size: 22px; }
+	dt { font-size: 12px; }
+	.tiles { grid-auto-columns: 136px; gap: 12px; }
+	.head .arrow { display: none; }
+}

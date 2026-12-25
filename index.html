@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com">
+	<meta name="referrer" content="no-referrer">
+	<meta name="robots" content="noindex">
+	<title>Listening stats</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="style.css">
+	<script type="module" src="app.js"></script>
+</head>
+<body>
+	<header>
+		<a class="brand" href="#" data-nav>Listening stats</a>
+		<div id="people"></div>
+		<form id="add">
+			<input name="name" aria-label="ListenBrainz username" placeholder="ListenBrainz username" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+			<button>Add</button>
+		</form>
+	</header>
+	<main id="main" aria-live="polite"></main>
+	<footer>
+		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Cover Art Archive and iTunes.</p>
+		<details id="privacy">
+			<summary>Privacy</summary>
+			<p>No account, no cookies, no tracking, no ads. This site has no database of its own: your browser fetches everything directly.</p>
+			<ul>
+				<li><b>What you see</b> is public on ListenBrainz: anyone who knows a username can look up what was played and when.</li>
+				<li><b>ListenBrainz</b> receives the usernames you open.</li>
+				<li><b>Covers and genres</b> load only after you click the button, and you can turn them off again below.</li>
+				<li><b>Apple (iTunes)</b> then receives artist, album and track names to find them, but no usernames.</li>
+				<li><b>Cover Art Archive / Internet Archive</b> and Apple then deliver the cover images.</li>
+				<li><b>GitHub Pages</b> hosts this site. Usernames and tracks in the address are not sent there.</li>
+				<li>As with any website, every service your browser contacts sees your IP address.</li>
+				<li><b>Saved in this browser only:</b> loaded streams, covers and your settings, so the next visit is faster. Nobody else gets them, and you can delete them here at any time.</li>
+				<li><b>Sharing a link</b> shares the usernames in it.</li>
+			</ul>
+		</details>
+		<button id="reload" class="plain" hidden>Reload everything</button>
+		<button id="covers-off" class="plain" hidden>Turn off covers and genres</button>
+		<button id="forget" class="plain">Delete saved data</button>
+	</footer>
+	<noscript>This page needs JavaScript.</noscript>
+	<div id="tip" role="status" hidden></div>
+</body>
+</html>

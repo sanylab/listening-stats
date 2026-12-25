@@ -1,0 +1,780 @@
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js";
+import { clearCache, load } from "./data.js";
+import { artistParts, commonArtists, commonSongs, count, day, findSong, month, period, rank, splitArtists } from "./stats.js";
+
+const MAX_PEOPLE = 8; // so viele Farben gibt es
+const TILES = 30;
+const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
+
+// --- Kleinkram ---------------------------------------------------------------
+
+// Alles Fremde (Titel, Namen) landet nur als Text im DOM.
+const h = (tag, props = {}, ...children) => {
+	const el = Object.assign(document.createElement(tag), props);
+	el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
+	return el;
+};
+const num = (n) => n.toLocaleString("en-GB");
+const streams = (n) => `${num(n)} ${n === 1 ? "stream" : "streams"}`;
+const minutes = (ms) => Math.round(ms / 60000);
+// geschützte Leerzeichen: ein Datum bricht nie um
+const date = (ts) =>
+	new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replaceAll(" ", "\u00a0");
+const duration = (ms) => {
+	const s = Math.round(ms / 1000);
+	return ms ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "–";
+};
+// "2026-12" -> "Dec 2026", "2026-12-25" -> "25 Dec 2026"
+const bucketName = (b, options) =>
+	new Date(`${b}${b.length === 7 ? "-01" : ""}T12:00`).toLocaleDateString("en-GB",
+		options ?? { day: b.length === 7 ? undefined : "numeric", month: "short", year: "numeric" });
+
+const stored = (key) => {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+};
+const remember = (key, value) => {
+	try {
+		localStorage.setItem(key, value);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+// --- Adresse -----------------------------------------------------------------
+
+// Alles steht hinter dem #: diesen Teil schickt der Browser nicht an den Webserver, Namen und Songs
+// landen also nicht in dessen Protokollen. Links mit ?u=… gehen weiter und werden umgeschrieben.
+if (location.search) history.replaceState(null, "", `${location.pathname}#${location.search.slice(1)}`);
+
+// Namen sind durch Kommas getrennt, deshalb wird die Adresse selbst zerlegt.
+// target: {title, artist} = Song-Seite, {artist} = Artist-Seite, null = Profil/Vergleich
+function route() {
+	const address = location.hash.slice(1);
+	const params = new URLSearchParams(address);
+	const raw = address.split("&").find((p) => p.startsWith("u="))?.slice(2) ?? "";
+	const names = [];
+	for (const part of raw.split(",")) {
+		let name = part;
+		try {
+			name = decodeURIComponent(part.replaceAll("+", " "));
+		} catch {}
+		name = name.trim();
+		if (name && !names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+	}
+	const title = params.get("song");
+	const artist = params.get("artist") ?? "";
+	const zeit = params.get("zeit") ?? "";
+	return {
+		names: names.slice(0, MAX_PEOPLE),
+		target: title ? { title, artist } : artist ? { artist } : null,
+		zeit: /^(4w|6m|jahr|\d{4})$/.test(zeit) ? zeit : "",
+	};
+}
+
+// Links behalten den gewählten Zeitraum, außer er wird mit angegeben.
+const href = (names, target, zeit = route().zeit) => {
+	const query = [];
+	if (names.length) query.push(`u=${names.map(encodeURIComponent).join(",")}`);
+	if (target?.title) query.push(`song=${encodeURIComponent(target.title)}`);
+	if (target) query.push(`artist=${encodeURIComponent(target.artist)}`);
+	if (zeit) query.push(`zeit=${zeit}`);
+	return `#${query.join("&")}`;
+};
+
+function go(url, keepScroll) {
+	history.pushState(null, "", url);
+	if (!keepScroll) scrollTo(0, 0);
+	show();
+}
+
+addEventListener("popstate", () => show());
+addEventListener("click", (e) => {
+	const link = e.target.closest("a[data-nav]");
+	if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+	e.preventDefault();
+	go(link.getAttribute("href"));
+});
+const navLink = (url, props, ...children) => {
+	const a = h("a", { href: url, ...props }, ...children);
+	a.dataset.nav = "";
+	return a;
+};
+// Jeder Name aus "A, B & C" führt zu seiner Artist-Seite
+const artistLinks = (names, artist) =>
+	artistParts(artist).flatMap(([, name], i) => [i ? ", " : "", navLink(href(names, { artist: name }), {}, name)]);
+
+// --- Ausgeblendete Songs (pro Person, nur in diesem Browser) -----------------
+
+const excludedKey = (name) => `ohne:${name.toLowerCase()}`;
+const excluded = (name) => {
+	try {
+		return JSON.parse(stored(excludedKey(name))) ?? [];
+	} catch {
+		return [];
+	}
+};
+function setExcluded(name, list) {
+	if (!remember(excludedKey(name), JSON.stringify(list))) alert("This browser does not allow saving here.");
+	counted.clear();
+	show();
+}
+
+// --- Daten -------------------------------------------------------------------
+
+const loaded = new Map(); // name -> {rows, offline}
+const counted = new Map(); // name|Ausschnitt -> Ergebnis von count()
+let queue = Promise.resolve(); // nacheinander laden, wegen des Rate-Limits
+
+function fetchPerson(name, status, full) {
+	const key = name.toLowerCase();
+	const run = async () => {
+		if (!full && loaded.has(key)) return;
+		const result = await load(name, (n, total, waiting) => status(name, n, total, waiting), full);
+		loaded.set(key, result);
+		counted.clear();
+	};
+	const next = queue.then(run);
+	queue = next.catch(() => {});
+	return next;
+}
+
+const oldest = (name) => loaded.get(name.toLowerCase()).rows.at(-1)?.[0];
+
+function counts(name, from, to, bucket) {
+	const key = `${name.toLowerCase()}|${from}|${to}|${bucket === day}`;
+	if (!counted.has(key)) {
+		const { rows } = loaded.get(name.toLowerCase());
+		const inside = from || to !== Infinity ? rows.filter((r) => r[0] >= from && r[0] < to) : rows;
+		counted.set(key, count(inside, excluded(name), bucket));
+	}
+	return counted.get(key);
+}
+
+// Alle Tage bzw. Monate von start bis end
+function buckets(start, end, bucket) {
+	const range = [];
+	const cursor = new Date(start * 1000);
+	cursor.setHours(12, 0, 0, 0);
+	if (bucket === month) cursor.setDate(1);
+	while (bucket(cursor.getTime() / 1000) <= bucket(end)) {
+		range.push(bucket(cursor.getTime() / 1000));
+		if (bucket === month) cursor.setMonth(cursor.getMonth() + 1);
+		else cursor.setDate(cursor.getDate() + 1);
+	}
+	return range;
+}
+
+const daysAgo = (n) => {
+	const d = new Date();
+	d.setHours(0, 0, 0, 0);
+	d.setDate(d.getDate() - n);
+	return d.getTime() / 1000;
+};
+
+// Zeitfenster der Ansicht: bis 2 Monate zeigen die Diagramme Tage, sonst Monate.
+function view(names, zeit) {
+	const [from, to] = period(zeit);
+	const now = Math.floor(Date.now() / 1000);
+	const start = from || Math.min(now, ...names.map(oldest).filter(Boolean));
+	const end = Math.min(now, to - 1);
+	const bucket = end - start <= 62 * 86400 ? day : month;
+	return { zeit, from, to, bucket, range: buckets(start, end, bucket) };
+}
+
+function person(name, hue, v) {
+	return { name, color: color(hue), since: oldest(name), offline: loaded.get(name.toLowerCase()).offline, ...counts(name, v.from, v.to, v.bucket) };
+}
+
+// Die letzten 365 Tage, Tag für Tag (unabhängig vom gewählten Zeitraum)
+const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
+
+// --- Cover -------------------------------------------------------------------
+
+// Cover und Genres kommen von Apple und dem Internet Archive: erst nach Klick, die Wahl wird gemerkt
+let external = stored("bilder") === "1";
+function setExternal(on) {
+	external = on;
+	remember("bilder", on ? "1" : "");
+	show();
+}
+const askExternal = () => h("div", { className: "ask" },
+	h("p", { textContent: "Covers and genres come from Apple and the Internet Archive. They would see your IP address, and Apple the artists and tracks shown." }),
+	h("button", { textContent: "Load covers and genres", onclick: () => setExternal(true) }));
+
+const jobs = new WeakMap();
+const visible = new IntersectionObserver((entries) => {
+	for (const { isIntersecting, target } of entries) {
+		if (!isIntersecting) continue;
+		visible.unobserve(target);
+		jobs.get(target)();
+	}
+}, { rootMargin: "200px" });
+
+// Feld mit Platzhalter (Anfangsbuchstabe), das Bild wird erst geladen, wenn es zu sehen ist
+function cover(item, label, extra = "") {
+	const box = h("span", { className: `cover ${extra}`, textContent: [...label.trim()][0]?.toUpperCase() ?? "♪" });
+	box.setAttribute("aria-hidden", "true");
+	box.style.setProperty("--hue", [...label].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 360, 0));
+	const image = (url, onerror) => {
+		const img = h("img", { alt: "", src: url, onerror: () => (img.remove(), onerror?.()) });
+		box.append(img);
+	};
+	const search = async () => {
+		const url = await searchCover(item);
+		if (url && external) image(url);
+	};
+	if (external) {
+		jobs.set(box, () => (item.cover ? image(archiveUrl(item.cover), search) : search()));
+		visible.observe(box);
+	}
+	return box;
+}
+
+// Für Artists gibt es keine Fotos: das Cover ihres meistgehörten Songs steht für sie.
+const artistItem = (p, artist) => {
+	const song = p.topSongs.find((s) => s.artists.has(artist.key));
+	return { artist: artist.name, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "" };
+};
+
+// --- Diagramme ---------------------------------------------------------------
+
+const tip = document.getElementById("tip");
+
+function showTip(text, x, y) {
+	tip.textContent = text;
+	tip.hidden = false;
+	tip.style.left = `${Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2))}px`;
+	tip.style.top = `${Math.max(8, y - tip.offsetHeight - 6)}px`;
+}
+
+// Eine runde Obergrenze für die Achse
+const niceMax = (n) => {
+	const step = 10 ** Math.floor(Math.log10(Math.max(n, 1)));
+	return [1, 2, 4, 6, 8, 10].map((f) => f * step).find((v) => v >= n);
+};
+
+const table = (rows) => {
+	const details = h("details", { className: "table" }, h("summary", { textContent: "Show as table" }));
+	details.addEventListener("toggle", () => {
+		if (!details.open || details.children.length > 1) return;
+		details.append(h("table", {}, rows().map((cells) => h("tr", {}, cells.map((c) => h("td", { textContent: c }))))));
+	});
+	return details;
+};
+
+// Achsenbeschriftung: Jahre, Monate oder einzelne Tage, je nach Länge
+function axisTicks(range) {
+	const all = range.map((b, i) => [i, b]);
+	const narrow = innerWidth < 600;
+	const spread = (ticks, max) => ticks.filter((_, i) => i % Math.ceil(ticks.length / max) === 0);
+	const format = (ticks, options) => ticks.map(([i, b]) => [i, bucketName(b, options)]);
+	const days = range[0]?.length > 7;
+	if (days && range.length > 62) return format(spread(all.filter(([, b]) => b.endsWith("-01")), narrow ? 5 : 12), { month: "short" });
+	if (days) return format(spread(all, narrow ? 4 : 7), { day: "numeric", month: "short" });
+	if (range.length <= 24) return format(spread(all, narrow ? 4 : 8), { month: "short", year: "2-digit" });
+	return format(spread(all.filter(([, b]) => b.endsWith("-01")), 6), { year: "numeric" });
+}
+
+function chart(series, range, max, color) {
+	const top = niceMax(max);
+	const bars = range.map((b) => {
+		const bar = h("i");
+		bar.style.height = `${((series[b] ?? 0) / top) * 100}%`;
+		if (series[b]) bar.className = "on";
+		return h("div", {}, bar);
+	});
+	const plot = h("div", { className: range.length > 100 ? "plot dense" : "plot" }, bars);
+	plot.style.setProperty("--bar", color);
+
+	let active;
+	const hide = () => {
+		active?.classList.remove("hover");
+		tip.hidden = true;
+	};
+	const point = (e) => {
+		const box = plot.getBoundingClientRect();
+		const i = Math.min(range.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * range.length)));
+		hide();
+		active = bars[i];
+		active.classList.add("hover");
+		showTip(`${bucketName(range[i])}: ${streams(series[range[i]] ?? 0)}`, e.clientX, box.top);
+	};
+	plot.addEventListener("pointermove", point);
+	plot.addEventListener("pointerdown", point);
+	plot.addEventListener("pointerleave", hide);
+
+	const axis = h("div", { className: "axis" }, axisTicks(range).map(([i, text]) => {
+		const label = h("span", { textContent: text });
+		if (i / range.length > 0.9) label.style.right = "0";
+		else label.style.left = `${(i / range.length) * 100}%`;
+		return label;
+	}));
+	const grid = h("div", { className: "grid" }, h("span", { textContent: num(top) }), h("span", { textContent: top > 1 ? num(top / 2) : "" }));
+	return h("div", { className: "chart" }, h("div", { className: "area" }, grid, plot), axis,
+		table(() => range.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])])));
+}
+
+// Streams pro Tag: letzte 30 Tage und letzte 12 Monate. max = gemeinsamer Maßstab mehrerer Personen.
+function dayCharts(series, color, others = [series]) {
+	return [["last 30 days", 30], ["last 12 months", 365]].map(([label, n]) => {
+		const range = buckets(daysAgo(n - 1), Date.now() / 1000, day);
+		const max = Math.max(1, ...others.flatMap((s) => range.map((b) => s[b] ?? 0)));
+		return [h("h3", { textContent: `Streams per day · ${label}` }), chart(series, range, max, color)];
+	});
+}
+
+const svg = (tag, attributes = {}, ...children) => {
+	const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+	for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+	el.append(...children);
+	return el;
+};
+const hourName = (hour) => `${String(hour % 24).padStart(2, "0")}:00`;
+
+// Hör-Uhr: ein Keil je Stunde, 0 Uhr oben, im Uhrzeigersinn; die Länge zeigt die Streams
+function clock(hours, color) {
+	const max = Math.max(1, ...hours);
+	const at = (turn, r) => `${(Math.sin(turn * 2 * Math.PI) * r).toFixed(2)},${(-Math.cos(turn * 2 * Math.PI) * r).toFixed(2)}`;
+	const wedge = (hour, r) => `M0,0 L${at(hour / 24, r)} A${r},${r} 0 0 1 ${at((hour + 1) / 24, r)} Z`;
+	const face = svg("svg", { viewBox: "-124 -114 248 228", role: "img", "aria-label": `Streams by time of day, most at ${hourName(hours.indexOf(max))}` });
+	face.style.setProperty("--bar", color);
+	hours.forEach((n, hour) => {
+		const [x, y] = at(hour / 24, 100).split(",");
+		face.append(svg("line", { x1: 0, y1: 0, x2: x, y2: y }));
+		const shape = svg("path", { d: wedge(hour, (n / max) * 100), class: "wedge" });
+		const hit = svg("path", { d: wedge(hour, 100), class: "hit" });
+		const point = (e) => {
+			shape.classList.add("hover");
+			showTip(`${hourName(hour)}–${hourName(hour + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
+		};
+		hit.addEventListener("pointermove", point);
+		hit.addEventListener("pointerdown", point);
+		hit.addEventListener("pointerleave", () => {
+			shape.classList.remove("hover");
+			tip.hidden = true;
+		});
+		face.append(shape, hit);
+	});
+	for (const [hour, x, y] of [[0, 0, -105], [6, 113, 3], [12, 0, 111], [18, -113, 3]]) {
+		const label = svg("text", { x, y });
+		label.textContent = hourName(hour);
+		face.append(label);
+	}
+	return h("div", { className: "clock" }, face);
+}
+
+// --- Bausteine ---------------------------------------------------------------
+
+const color = (i) => `var(--series-${i + 1})`;
+
+const dot = (fill) => {
+	const el = h("b", { className: "dot" });
+	el.style.background = fill;
+	return el;
+};
+
+const numbers = (items) => h("dl", { className: "numbers" }, items.map(([value, label]) =>
+	h("div", {}, h("dd", { textContent: value }), h("dt", { textContent: label }))));
+
+const totals = (p) => [
+	[num(p.total), "streams"],
+	[num(minutes(p.ms)), "minutes streamed (approx.)"],
+	[num(Math.round(p.ms / 3600000)), "hours streamed (approx.)"],
+	[num(p.topSongs.length), "different tracks"],
+	[num(p.topArtists.length), "different artists"],
+	[num(p.topAlbums.length), "different albums"],
+];
+
+const PERIODS = [["", "All time"], ["4w", "Last 4 weeks"], ["6m", "Last 6 months"], ["jahr", "This year"]];
+
+function periodPicker(names, zeit) {
+	const thisYear = new Date().getFullYear();
+	const first = new Date(Math.min(Date.now(), ...names.map(oldest).filter(Boolean).map((ts) => ts * 1000))).getFullYear();
+	const years = [];
+	for (let y = thisYear - 1; y >= first; y--) years.push([String(y), String(y)]);
+	if (/^\d{4}$/.test(zeit) && !years.some(([id]) => id === zeit)) years.push([zeit, zeit]);
+	const select = h("select", {
+		className: "period",
+		ariaLabel: "Time range",
+		onchange: () => go(href(names, route().target, select.value), true),
+	}, [...PERIODS, ...years].map(([value, text]) => h("option", { value, textContent: text })));
+	select.value = zeit;
+	return select;
+}
+
+const section = (title, ...children) => h("section", {}, h("h2", { textContent: title }), children);
+
+// Liste mit "Show more"
+function list(items, row, step = 10) {
+	const ol = h("ol", { className: "list" });
+	const more = h("button", { className: "more", textContent: "Show more" });
+	let shown = 0;
+	const extend = () => {
+		ol.append(...items.slice(shown, shown + step).map((item, i) => row(item, shown + i)));
+		shown += step;
+		step = 40;
+		more.hidden = shown >= items.length;
+	};
+	more.onclick = extend;
+	extend();
+	return items.length ? h("div", {}, ol, more) : h("p", { className: "muted", textContent: "Nothing yet." });
+}
+
+// Abschnitt mit Kacheln zum Seitwärtsblättern oder wahlweise Liste (nach Streams sortiert).
+// describe(item) -> {title, sub, url, image: {artist, release, title, cover}}
+function ranking(title, id, items, describe, round) {
+	const body = h("div");
+	const toggle = h("button", {});
+	const arrow = (text, direction, label) => h("button", {
+		className: "arrow", textContent: text, ariaLabel: label,
+		onclick: () => body.firstChild.scrollBy({ left: direction * body.firstChild.clientWidth * 0.9, behavior: "smooth" }),
+	});
+	const arrows = [arrow("‹", -1, "Back"), arrow("›", 1, "Forward")];
+	const wrap = (url, className, ...children) =>
+		url ? navLink(url, { className }, children) : h("div", { className }, children);
+
+	const tile = (item) => {
+		const d = describe(item);
+		return h("li", {}, wrap(d.url, "tile",
+			cover(d.image, d.title, round ? "round" : ""),
+			h("strong", { textContent: `${rank(items, item.count)}. ${d.title}` }),
+			d.sub && h("small", { textContent: d.sub }),
+			h("small", { textContent: `${streams(item.count)} · ${num(minutes(item.ms))} min` }),
+		));
+	};
+	const row = (item) => {
+		const d = describe(item);
+		return h("li", {}, wrap(d.url, "row",
+			h("span", { className: "pos", textContent: rank(items, item.count) }),
+			cover(d.image, d.title, round ? "small round" : "small"),
+			h("span", { className: "name" }, h("span", { textContent: d.title }), d.sub && h("small", { textContent: d.sub })),
+			h("span", { className: "n" }, num(item.count), h("small", { textContent: `${num(minutes(item.ms))} min` })),
+		));
+	};
+	const draw = () => {
+		const asList = stored(`liste:${id}`) === "1";
+		toggle.textContent = asList ? "Show as tiles" : "Show as list";
+		for (const a of arrows) a.hidden = asList;
+		body.replaceChildren(asList ? list(items, row) : h("ol", { className: "tiles" }, items.slice(0, TILES).map(tile)));
+	};
+	toggle.onclick = () => {
+		remember(`liste:${id}`, stored(`liste:${id}`) === "1" ? "" : "1");
+		draw();
+	};
+	if (!items.length) return section(title, h("p", { className: "muted", textContent: "Nothing in this time range." }));
+	draw();
+	return h("section", {}, h("div", { className: "head" }, h("h2", { textContent: title }), toggle, arrows), body);
+}
+
+const trackRanking = (p, names, songs, id) => ranking("Top tracks", id, songs, (s) => ({
+	title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }), image: s,
+}));
+const albumRanking = (albums, id) => ranking("Top albums", id, albums, (a) => ({
+	title: a.title, sub: a.artist, image: { artist: a.artist, release: a.release, title: "", cover: a.cover },
+}));
+
+// Rangliste der Personen nach gehörten Minuten. entries[i] gehört zu people[i].
+function leaderboard(people, entries) {
+	const rows = people.map((p, i) => ({ p, ms: entries[i]?.ms ?? 0, count: entries[i]?.count ?? 0 }))
+		.sort((a, b) => b.ms - a.ms || b.count - a.count);
+	const max = Math.max(1, ...rows.map((r) => r.ms));
+	return section("Leaderboard", h("ol", { className: "list" }, rows.map((r, i) => {
+		const bar = h("i", { className: "meter" });
+		bar.style.width = `${(r.ms / max) * 100}%`;
+		bar.style.background = r.p.color;
+		return h("li", {}, h("div", { className: "row" },
+			h("span", { className: "pos", textContent: i + 1 }),
+			h("span", { className: "name" }, h("span", {}, dot(r.p.color), r.p.name), bar),
+			h("span", { className: "n" }, `${num(minutes(r.ms))} min`, h("small", { textContent: streams(r.count) })),
+		));
+	})));
+}
+
+const friendsHint = () => h("p", { className: "muted", textContent: "Add friends at the top to see a leaderboard." });
+
+// Top-Genres der meistgehörten Artists; füllt sich nach und nach, weil iTunes wenige Anfragen erlaubt
+function genres(p) {
+	if (!external) return null;
+	const artists = p.topArtists.slice(0, GENRE_ARTISTS);
+	const body = h("div", {}, h("p", { className: "muted", textContent: "Looking up genres …" }));
+	const found = new Map();
+	let open = artists.length;
+	for (const artist of artists) {
+		searchGenre(artistItem(p, artist)).then((genre) => {
+			open--;
+			if (genre) found.set(genre, (found.get(genre) ?? 0) + artist.count);
+			const total = [...found.values()].reduce((a, b) => a + b, 0);
+			const chips = [...found].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, n]) =>
+				h("span", { className: "chip" }, name, h("small", { textContent: `${Math.round((n / total) * 100)}%` })));
+			body.replaceChildren(
+				h("div", { className: "genres" }, chips),
+				h("small", { textContent: open ? `Looking up genres … ${artists.length - open} of ${artists.length} artists` : total ? "" : "No genres found." }),
+			);
+		});
+	}
+	return artists.length ? section("Top genres", h("small", { textContent: `Based on your top ${artists.length} artists, rough categories from iTunes` }), body) : null;
+}
+
+const hero = (picture, ...text) => h("div", { className: "hero" }, picture, h("div", {}, text));
+
+const toolbar = (names, zeit) => h("div", { className: "toolbar" },
+	navLink(href(names), {}, names.length > 1 ? "← Back to comparison" : "← Back to profile"),
+	periodPicker(names, zeit));
+
+// --- Profil ------------------------------------------------------------------
+
+function profile(p, v) {
+	const hidden = excluded(p.name);
+	const year = lastYear(p.name);
+	const avatar = h("span", { className: "avatar", textContent: [...p.name][0].toUpperCase() });
+	avatar.style.background = p.color;
+	return [
+		hero(avatar, h("h1", { textContent: p.name }),
+			h("p", { className: "muted", textContent: p.since ? `Streaming since ${date(p.since)}` : "No streams yet" })),
+		h("div", { className: "summary" }, numbers(totals(p)), periodPicker([p.name], v.zeit)),
+		genres(p),
+		trackRanking(p, [p.name], p.topSongs, "songs"),
+		ranking("Top artists", "artists", p.topArtists, (a) => ({
+			title: a.name, url: href([p.name], { artist: a.name }), image: artistItem(p, a),
+		}), true),
+		albumRanking(p.topAlbums, "albums"),
+		// Bei kurzen Zeiträumen zeigen schon die Tages-Diagramme alles
+		p.total > 0 && v.bucket === month && section("Streams per month", chart(p.series, v.range, Math.max(...Object.values(p.series)), p.color)),
+		section("Streams per day", dayCharts(year.series, p.color)),
+		p.total > 0 && section("Listening clock", h("small", { textContent: "When you listen, by hour of the day" }), clock(p.hours, p.color)),
+		hidden.length > 0 && h("p", { className: "muted" }, "Not counted (this browser only): ",
+			hidden.map((x, i) => h("button", {
+				className: "chip", textContent: `${x.label} ✕`, title: "Count again",
+				onclick: () => setExcluded(p.name, hidden.filter((_, j) => j !== i)),
+			}))),
+	];
+}
+
+// --- Song-Seite --------------------------------------------------------------
+
+function songPage(people, song, names, v) {
+	const hits = people.map((p) => findSong(p, song.title, song.artist));
+	const recent = people.map((p) => findSong(lastYear(p.name), song.title, song.artist)?.series ?? {});
+	const known = hits.find(Boolean);
+	const title = known?.title ?? song.title;
+	const artist = known?.artist ?? song.artist;
+	const image = { artist, release: known?.release ?? "", title, cover: known?.cover ?? "" };
+
+	return [
+		toolbar(names, v.zeit),
+		hero(cover(image, title, "big"),
+			h("p", { className: "muted" }, artistLinks(names, artist)),
+			h("h1", { textContent: title }),
+			image.release && h("p", { className: "muted", textContent: `Album: ${image.release}` })),
+		people.length > 1 ? leaderboard(people, hits) : friendsHint(),
+		people.map((p, i) => {
+			const hit = hits[i];
+			const hidden = excluded(p.name);
+			return h("section", {},
+				people.length > 1 && h("h2", {}, dot(p.color), p.name),
+				hit
+					? [
+						numbers([
+							[num(hit.count), "times streamed"],
+							[num(minutes(hit.ms)), "minutes streamed (approx.)"],
+							[duration(hit.length), "track length"],
+							[date(hit.first), "first streamed"],
+							[date(hit.last), "last streamed"],
+							[`#${num(hit.rank)}`, "rank among tracks"],
+						]),
+						dayCharts(recent[i], p.color, recent),
+					]
+					: h("p", { textContent: v.zeit ? "Not streamed in this time range." : "Not streamed yet." }),
+				hit && h("button", {
+					className: "plain",
+					textContent: people.length > 1 ? `Don't count for ${p.name}` : "Don't count this track",
+					title: "Applies to this person only, and only in this browser",
+					onclick: () => setExcluded(p.name, [...hidden, { key: hit.key, artists: [...hit.artists], label: `${hit.title} – ${hit.artist}` }]),
+				}),
+			);
+		}),
+	];
+}
+
+// --- Artist-Seite ------------------------------------------------------------
+
+function artistPage(people, target, names, v) {
+	const key = splitArtists(target.artist)[0];
+	const entries = people.map((p) => p.artists.get(key));
+	const recent = people.map((p) => lastYear(p.name).artists.get(key)?.series ?? {});
+	const owner = entries.findIndex(Boolean);
+	const name = entries[owner]?.name ?? target.artist;
+
+	return [
+		toolbar(names, v.zeit),
+		hero(cover(owner < 0 ? { artist: name, release: "", title: "" } : artistItem(people[owner], entries[owner]), name, "big round"),
+			h("p", { className: "muted", textContent: "Artist" }),
+			h("h1", { textContent: name })),
+		people.length > 1 ? leaderboard(people, entries) : friendsHint(),
+		people.map((p, i) => {
+			const entry = entries[i];
+			return h("section", {},
+				people.length > 1 && h("h2", {}, dot(p.color), p.name),
+				entry
+					? [
+						numbers([
+							[num(entry.count), "times streamed"],
+							[num(minutes(entry.ms)), "minutes streamed (approx.)"],
+							[date(entry.first), "first streamed"],
+							[date(entry.last), "last streamed"],
+							[`#${num(rank(p.topArtists, entry.count))}`, "rank among artists"],
+						]),
+						trackRanking(p, names, p.topSongs.filter((s) => s.artists.has(key)), "artist-songs"),
+						albumRanking(p.topAlbums.filter((a) => a.artists.has(key)), "artist-albums"),
+						dayCharts(recent[i], p.color, recent),
+					]
+					: h("p", { textContent: v.zeit ? "Not streamed in this time range." : "Not streamed yet." }),
+			);
+		}),
+	];
+}
+
+// --- Vergleich ---------------------------------------------------------------
+
+function compare(people, names, v) {
+	const max = Math.max(1, ...people.flatMap((p) => Object.values(p.series)));
+	const artists = commonArtists(people);
+	const songs = commonSongs(people);
+	const winner = (firsts) => firsts.indexOf(Math.min(...firsts));
+	const firstCounts = people.map((_, i) => songs.filter((s) => winner(s.firsts) === i).length);
+
+	const values = (list) => h("span", { className: "values" }, list.map((n, i) =>
+		h("span", {}, dot(people[i].color), `${people[i].name}: ${num(n)}`)));
+
+	return [
+		h("h1", { textContent: "Comparison" }),
+		h("div", { className: "summary" }, periodPicker(names, v.zeit)),
+		leaderboard(people, people.map((p) => ({ ms: p.ms, count: p.total }))),
+		h("div", { className: "cards" }, people.map((p) => h("section", {},
+			h("h2", {}, dot(p.color), navLink(href([p.name]), {}, p.name)),
+			numbers([
+				...totals(p),
+				[p.topArtists[0]?.name ?? "–", "top artist"],
+				[p.topSongs[0]?.title ?? "–", "top track"],
+			]),
+		))),
+		section(v.bucket === day ? "Streams per day" : "Streams per month",
+			people.map((p) => [h("h3", {}, dot(p.color), p.name), chart(p.series, v.range, max, p.color)])),
+		section("Listening clocks", h("div", { className: "cards" },
+			people.map((p) => h("div", {}, h("h3", {}, dot(p.color), p.name), clock(p.hours, p.color))))),
+		h("div", { className: "columns" },
+			section(`Artists in common (${num(artists.length)})`,
+				list(artists, (a) => h("li", {}, navLink(href(names, { artist: a.name }), { className: "row" },
+					h("span", { className: "name" }, h("span", { textContent: a.name }), values(a.counts)))))),
+			section(`Tracks in common (${num(songs.length)})`,
+				songs.length > 0 && h("p", { className: "muted" }, "Heard it first: ", values(firstCounts)),
+				list(songs, (s) => h("li", {}, navLink(href(names, { title: s.title, artist: s.artist }), { className: "row" },
+					cover(s, s.title, "small"),
+					h("span", { className: "name" },
+						h("span", {}, s.title, h("small", { textContent: s.artist })),
+						values(s.counts),
+						h("small", {}, dot(people[winner(s.firsts)].color), `first: ${people[winner(s.firsts)].name} on ${date(s.firsts[winner(s.firsts)])}`),
+					))))),
+		),
+	];
+}
+
+// --- Ablauf ------------------------------------------------------------------
+
+const main = document.getElementById("main");
+let run = 0;
+
+function chips(names, target) {
+	document.getElementById("people").replaceChildren(...names.map((name, i) => h("span", { className: "chip" },
+		dot(color(i)),
+		navLink(href([name]), {}, name),
+		navLink(href(names.filter((n) => n !== name), target), { ariaLabel: `Remove ${name}`, title: "Remove" }, "✕"),
+	)));
+}
+
+async function show(full = false) {
+	const current = ++run;
+	const { names, target, zeit } = route();
+	chips(names, target);
+	tip.hidden = true;
+	dropWaiting();
+	document.getElementById("reload").hidden = !names.length;
+	document.getElementById("covers-off").hidden = !external;
+	const subject = target ? `${target.title ?? target.artist} · ` : "";
+	document.title = names.length ? `${subject}${names.join(" & ")} – Listening stats` : "Listening stats";
+
+	if (!names.length) {
+		main.replaceChildren(
+			h("h1", { textContent: "Whose music?" }),
+			h("p", { textContent: "Enter a ListenBrainz username at the top. Add two or more to compare them." }),
+		);
+		return;
+	}
+
+	const bar = h("progress", { max: 1, value: 0 });
+	const text = h("p", { textContent: "Loading …" });
+	const status = (name, n, total, waiting) => {
+		if (current !== run) return;
+		bar.value = total ? Math.min(1, n / total) : 0;
+		text.textContent = `${name}: ${num(n)} of ${num(total ?? 0)} streams loaded${waiting ? " (short pause, ListenBrainz limit)" : ""}`;
+	};
+	const key = (n) => n.toLowerCase();
+	if (full || names.some((n) => !loaded.has(key(n)))) main.replaceChildren(h("div", { className: "loading" }, text, bar));
+
+	const errors = [];
+	for (const name of names) {
+		try {
+			await fetchPerson(name, status, full);
+		} catch (err) {
+			errors.push([name, err.message]);
+		}
+		if (current !== run) return;
+	}
+
+	const found = names.filter((n) => loaded.has(key(n)));
+	const v = view(found, zeit);
+	const people = found.map((n) => person(n, names.indexOf(n), v));
+	const offline = people.filter((p) => p.offline);
+	let page = [];
+	if (people.length) {
+		if (target?.title) page = songPage(people, target, found, v);
+		else if (target) page = artistPage(people, target, found, v);
+		else page = people.length > 1 ? compare(people, found, v) : profile(people[0], v);
+	}
+	main.replaceChildren(...[
+		errors.map(([name, message]) => h("p", { className: "error", textContent: `${name}: ${message}` })),
+		offline.map((p) => h("p", { className: "error", textContent: `${p.name}: showing saved data. ${p.offline}` })),
+		people.length > 0 && !external && askExternal(),
+		page,
+	].flat(Infinity).filter(Boolean));
+}
+
+document.getElementById("add").addEventListener("submit", (e) => {
+	e.preventDefault();
+	const input = e.target.elements.name;
+	const name = input.value.trim();
+	const { names, target } = route();
+	input.value = "";
+	if (!name || names.some((n) => n.toLowerCase() === name.toLowerCase())) return;
+	if (names.length >= MAX_PEOPLE) return alert(`${MAX_PEOPLE} people at most.`);
+	go(href([...names, name], target));
+});
+
+document.getElementById("reload").addEventListener("click", () => show(true));
+document.getElementById("covers-off").addEventListener("click", () => setExternal(false));
+document.getElementById("forget").addEventListener("click", async () => {
+	if (!confirm("Delete everything this site saved in this browser? This includes the tracks you chose not to count.")) return;
+	await clearCache();
+	try {
+		// nur eigene Einträge: andere Seiten unter derselben Domain teilen sich den Speicher
+		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|bilder$)/.test(key)) localStorage.removeItem(key);
+	} catch {}
+	location.replace(location.pathname); // lädt neu, damit auch nichts im Arbeitsspeicher bleibt
+});
+
+show();
