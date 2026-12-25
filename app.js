@@ -739,6 +739,7 @@ async function show(full = false) {
 	const current = ++run;
 	const { names, target, zeit } = route();
 	chips(names, target);
+	document.querySelector(".brand").href = href(names); // zur Übersicht, die Personen bleiben ausgewählt
 	tip.hidden = true;
 	dropWaiting();
 	document.getElementById("reload").hidden = !names.length;
