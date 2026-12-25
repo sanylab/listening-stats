@@ -6,30 +6,46 @@ const API = "https://api.listenbrainz.org";
 
 const sleep = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+// Anfragen laufen gleichzeitig und teilen sich das Limit von ListenBrainz (30 pro 10 Sekunden).
+const PARALLEL = 6;
+let left = Infinity; // so viele Anfragen sind im laufenden Zeitfenster noch frei
+let resetAt = 0;
+let running = 0;
+
+function readLimit(headers) {
+	const remaining = headers.get("X-RateLimit-Remaining");
+	if (remaining === null) return;
+	const at = Date.now() + Number(headers.get("X-RateLimit-Reset-In") ?? 5) * 1000;
+	// Antworten kommen durcheinander an: im selben Fenster gilt die kleinste Zahl.
+	left = at > resetAt + 2000 ? Number(remaining) : Math.min(left, Number(remaining));
+	resetAt = Math.max(resetAt, at);
+}
+
 async function get(path, onWait) {
 	for (let attempt = 1; ; attempt++) {
+		while (left <= running && Date.now() < resetAt + 1000) {
+			onWait?.();
+			await sleep((resetAt + 1000 - Date.now()) / 1000);
+		}
 		let response;
+		running++;
 		try {
-			response = await fetch(`${API}/1/user/${path}`);
+			response = await fetch(`${API}/1/${path}`);
+			readLimit(response.headers);
 		} catch {
 			response = undefined; // Netzwerkfehler
+		} finally {
+			running--;
 		}
-		const reset = Number(response?.headers.get("X-RateLimit-Reset-In")) || 5;
-		if (response?.ok) {
-			const json = await response.json();
-			const remaining = response.headers.get("X-RateLimit-Remaining");
-			if (remaining !== null && Number(remaining) <= 1) {
-				onWait?.();
-				await sleep(reset + 1);
-			}
-			return json.payload;
-		}
+		if (response?.status === 204) return null; // keine fertige Statistik vorhanden
+		if (response?.ok) return (await response.json()).payload;
 		if (response?.status === 404) throw new Error("There is no ListenBrainz user with this name.");
 		if (response && response.status < 500 && response.status !== 429) {
 			throw new Error(`ListenBrainz answered with error ${response.status}.`);
 		}
 		if (attempt >= 6) throw new Error("ListenBrainz is not reachable right now.");
 		onWait?.();
+		const reset = Number(response?.headers.get("X-RateLimit-Reset-In")) || 5;
 		await sleep(response?.status === 429 ? reset + 1 : 2 ** attempt);
 	}
 }
@@ -56,34 +72,79 @@ export function toRow({ listened_at, recording_msid, track_metadata: meta = {} }
 	];
 }
 
-// Blättert von den neuesten Listens zurück, bis `until` erreicht ist (oder nichts mehr kommt).
-export async function fetchListens(name, until, onProgress) {
-	const rows = [];
-	const seen = new Set();
-	let maxTs = 0;
-	for (;;) {
-		const { listens } = await get(
-			`${encodeURIComponent(name)}/listens?count=1000${maxTs ? `&max_ts=${maxTs}` : ""}`,
-			() => onProgress?.(rows.length, true),
-		);
-		if (!listens.length) return rows;
-		let added = 0;
+// Holt alle Listens ab `until`, neueste zuerst. Was nach einer Seite noch fehlt, wird nach Zeit
+// in Stücke geteilt, die gleichzeitig laden. Wird ein Platz frei, teilt sich das nächste Stück.
+// onSave({rows, todo}) bekommt alle 5 Sekunden und bei einem Fehler den Zwischenstand.
+// Als `part` übergeben geht es damit weiter: todo sind die Stücke [from, to], die noch fehlen.
+export async function fetchListens(name, until, onProgress, part, onSave) {
+	const rows = part?.rows ?? [];
+	const seen = new Set(rows.map(rowKey));
+	const todo = new Set();
+	let free = PARALLEL;
+	let failed = false;
+	let savedAt = Date.now();
+	const save = () => onSave?.({ rows, todo: [...todo] });
+
+	// lädt from <= Zeit < to
+	async function range(from, to) {
+		const piece = [from, to];
+		todo.add(piece);
+		if (failed) return;
+		free--;
+		let page;
+		try {
+			page = await get(
+				`user/${encodeURIComponent(name)}/listens?count=1000${to < Infinity ? `&max_ts=${to}` : ""}`,
+				() => onProgress?.(rows.length, true),
+			);
+		} catch (err) {
+			failed = true;
+			throw err;
+		} finally {
+			free++;
+		}
+		todo.delete(piece);
+		if (!page.listens.length) return;
 		let oldest = Infinity;
-		for (const listen of listens) {
-			oldest = Math.min(oldest, listen.listened_at);
+		let newest = 0;
+		for (const listen of page.listens) {
+			const time = listen.listened_at;
+			oldest = Math.min(oldest, time);
+			newest = Math.max(newest, time);
+			if (time < from && from !== until) continue; // gehört zum nächsten Stück
 			const row = toRow(listen);
 			const key = rowKey(row);
 			if (seen.has(key)) continue;
 			seen.add(key);
 			rows.push(row);
-			added++;
 		}
 		onProgress?.(rows.length, false);
-		if (oldest < until) return rows;
+		if (oldest < from) return;
 		// max_ts ist exklusiv: +1, damit weitere Einträge derselben Sekunde nicht verloren gehen.
 		// shortcut: mehr als 1000 Listens in einer Sekunde würden übersprungen, das kommt nicht vor.
-		maxTs = added ? oldest + 1 : oldest;
+		const next = Math.min(oldest + 1, to - 1);
+		// Der älteste Zeitpunkt laut Server dient nur zum Aufteilen, geladen wird immer bis `from`.
+		const rest = next - Math.max(from, page.oldest_listen_ts ?? 0);
+		const parts = Math.max(1, Math.min(free, Math.ceil(rest / (newest - oldest + 1))));
+		const edge = (i) => (i === parts ? from : Math.round(next - (rest * i) / parts));
+		const pieces = Array.from({ length: parts }, (_, i) => range(edge(i + 1), edge(i)));
+		if (!failed && Date.now() - savedAt > 5000) {
+			savedAt = Date.now();
+			save();
+		}
+		await Promise.all(pieces);
 	}
+
+	const start = part ? [...part.todo] : [[until, Infinity]];
+	// seit dem Abbruch neu Gehörtes
+	if (!start.some(([, to]) => to === Infinity)) start.push([rows.reduce((max, r) => Math.max(max, r[0]), 0), Infinity]);
+	try {
+		await Promise.all(start.map(([from, to]) => range(from, to)));
+	} catch (err) {
+		if (rows.length) await save();
+		throw err;
+	}
+	return rows.sort((a, b) => b[0] - a[0]);
 }
 
 // --- IndexedDB ---------------------------------------------------------------
@@ -133,6 +194,22 @@ export const clearCache = async () => {
 
 // -----------------------------------------------------------------------------
 
+// Fertige Statistik von ListenBrainz für die Vorschau; fehlt etwas davon, steht dort null.
+const overviews = new Map();
+export function overview(name) {
+	if (!overviews.has(name)) overviews.set(name, fetchOverview(name));
+	return overviews.get(name);
+}
+async function fetchOverview(name) {
+	const stats = (path) => get(`stats/user/${encodeURIComponent(name)}/${path}`).catch(() => null);
+	const [artists, songs, years] = await Promise.all([
+		stats("artists?range=all_time&count=100"),
+		stats("recordings?range=all_time&count=100"),
+		stats("listening-activity?range=all_time"),
+	]);
+	return { artists, songs, years };
+}
+
 /**
  * Liefert {rows, offline}. onProgress(geladen, gesamt, wartet)
  * full = alles neu laden.
@@ -140,10 +217,13 @@ export const clearCache = async () => {
 export async function load(name, onProgress, full = false) {
 	const key = name.toLowerCase();
 	const cached = full ? undefined : await readCache("users", key);
+	const partKey = [key, "part"]; // Zwischenstand eines abgebrochenen ersten Ladens
+	if (!cached) overview(name); // schon mal anfragen, damit die Vorschau schnell da ist
 	try {
-		const { count: serverCount } = await get(`${encodeURIComponent(name)}/listen-count`);
+		const { count: serverCount } = await get(`user/${encodeURIComponent(name)}/listen-count`);
 		const save = async (rows) => {
 			await writeCache("users", key, { rows, serverCount });
+			if (!cached) await writeCache("users", partKey, undefined);
 			return { rows };
 		};
 
@@ -161,7 +241,20 @@ export async function load(name, onProgress, full = false) {
 			if (!uploaded && serverCount >= cached.serverCount) return save(rows);
 		}
 
-		return save(await fetchListens(name, 0, (n, waiting) => onProgress?.(n, serverCount, waiting)));
+		const all = (part) => {
+			onProgress?.(part?.rows.length ?? 0, serverCount, false);
+			return fetchListens(name, 0, (n, waiting) => onProgress?.(n, serverCount, waiting), part,
+				cached || full ? undefined : (state) => writeCache("users", partKey, { ...state, serverCount: part?.serverCount ?? serverCount }));
+		};
+		const part = cached || full ? undefined : await readCache("users", partKey);
+		if (part && serverCount >= part.serverCount) {
+			const newest = part.rows[0][0]; // die erste Zeile stammt immer von der allerersten Seite
+			const rows = await all(part);
+			const added = rows.filter((r) => r[0] > newest).length;
+			// Wie oben: wurden inzwischen alte Jahre hochgeladen, fehlen sie in den fertigen Stücken.
+			if (serverCount <= rows.length || serverCount <= part.serverCount + added) return save(rows);
+		}
+		return save(await all());
 	} catch (err) {
 		if (cached) return { rows: cached.rows, offline: err.message };
 		throw err;

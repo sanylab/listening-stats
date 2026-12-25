@@ -1,6 +1,6 @@
-import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=4";
-import { clearCache, load } from "./data.js?v=4";
-import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js?v=4";
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=5";
+import { clearCache, load, overview } from "./data.js?v=5";
+import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js?v=5";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
@@ -29,7 +29,7 @@ const duration = (ms) => {
 };
 // "2026-12" -> "Dec 2026", "2026-12-25" -> "25 Dec 2026"
 const bucketName = (b, options) =>
-	new Date(`${b}${b.length === 7 ? "-01" : ""}T12:00`).toLocaleDateString("en-GB",
+	b.length === 4 ? b : new Date(`${b}${b.length === 7 ? "-01" : ""}T12:00`).toLocaleDateString("en-GB",
 		options ?? { day: b.length === 7 ? undefined : "numeric", month: "short", year: "numeric" });
 
 const stored = (key) => {
@@ -133,15 +133,19 @@ const loaded = new Map(); // name -> {rows, offline}
 const counted = new Map(); // name|Ausschnitt -> Ergebnis von count()
 let queue = Promise.resolve(); // nacheinander laden, wegen des Rate-Limits
 
-function fetchPerson(name, status, full) {
+let pending = 0; // so viele Ladevorgänge laufen oder warten
+let report = () => {}; // Fortschritt für die gerade sichtbare Seite
+
+function fetchPerson(name, full) {
 	const key = name.toLowerCase();
 	const run = async () => {
 		if (!full && loaded.has(key)) return;
-		const result = await load(name, (n, total, waiting) => status(name, n, total, waiting), full);
+		const result = await load(name, (...progress) => report(name, ...progress), full);
 		loaded.set(key, { ...result, rows: fillDurations(result.rows) });
 		counted.clear();
 	};
-	const next = queue.then(run);
+	pending++;
+	const next = queue.then(run).finally(() => pending--);
 	queue = next.catch(() => {});
 	return next;
 }
@@ -282,7 +286,7 @@ function axisTicks(range) {
 	const days = range[0]?.length > 7;
 	if (days && range.length > 62) return format(spread(all.filter(([, b]) => b.endsWith("-01")), narrow ? 5 : 12), { month: "short" });
 	if (days) return format(spread(all, narrow ? 4 : 7), { day: "numeric", month: "short" });
-	if (range.length <= 24) return format(spread(all, narrow ? 4 : 8), { month: "short", year: "2-digit" });
+	if (range.length <= 24 || range[0].length === 4) return format(spread(all, narrow ? 4 : 8), { month: "short", year: "2-digit" });
 	return format(spread(all.filter(([, b]) => b.endsWith("-01")), 6), { year: "numeric" });
 }
 
@@ -483,7 +487,7 @@ function ranking(title, id, items, describe, round) {
 			cover(d.image, d.title, round ? "round" : ""),
 			h("strong", { textContent: `${rank(items, item.count)}. ${d.title}` }),
 			d.sub && h("small", { textContent: d.sub }),
-			h("small", { textContent: `${streams(item.count)} · ${mins(item)}` }),
+			h("small", { textContent: `${streams(item.count)}${item.ms === undefined ? "" : ` · ${mins(item)}`}` }),
 		));
 	};
 	const row = (item) => {
@@ -492,7 +496,7 @@ function ranking(title, id, items, describe, round) {
 			h("span", { className: "pos", textContent: rank(items, item.count) }),
 			cover(d.image, d.title, round ? "small round" : "small"),
 			h("span", { className: "name" }, h("span", { textContent: d.title }), d.sub && h("small", { textContent: d.sub })),
-			h("span", { className: "n" }, num(item.count), h("small", { textContent: mins(item) })),
+			h("span", { className: "n" }, num(item.count), item.ms !== undefined && h("small", { textContent: mins(item) })),
 		));
 	};
 	const draw = () => {
@@ -567,14 +571,17 @@ const toolbar = (names, zeit) => h("div", { className: "toolbar" },
 
 // --- Profil ------------------------------------------------------------------
 
+function personHero(name, fill, text) {
+	const avatar = h("span", { className: "avatar", textContent: [...name][0].toUpperCase() });
+	avatar.style.background = fill;
+	return hero(avatar, h("h1", { textContent: name }), h("p", { className: "muted", textContent: text }));
+}
+
 function profile(p, v) {
 	const hidden = excluded(p.name);
 	const year = lastYear(p.name);
-	const avatar = h("span", { className: "avatar", textContent: [...p.name][0].toUpperCase() });
-	avatar.style.background = p.color;
 	return [
-		hero(avatar, h("h1", { textContent: p.name }),
-			h("p", { className: "muted", textContent: p.since ? `Streaming since ${date(p.since)}` : "No streams yet" })),
+		personHero(p.name, p.color, p.since ? `Streaming since ${date(p.since)}` : "No streams yet"),
 		h("div", { className: "summary" }, numbers(totals(p)), periodPicker([p.name], v.zeit)),
 		genres(p),
 		trackRanking(p, [p.name], p.topSongs, "songs"),
@@ -592,6 +599,34 @@ function profile(p, v) {
 				onclick: () => setExcluded(p.name, hidden.filter((_, j) => j !== i)),
 			}))),
 	];
+}
+
+// Während eine lange Historie lädt: die fertige Statistik von ListenBrainz, ohne Links und Minuten
+async function preview(name, total, fill) {
+	const { artists, songs, years } = await overview(name);
+	if (!artists?.artists?.length && !songs?.recordings?.length) return null;
+	const p = {
+		topSongs: (songs?.recordings ?? []).map((s) => ({
+			title: s.track_name, artist: s.artist_name, artists: new Set(splitArtists(s.artist_name)), release: s.release_name ?? "",
+			cover: s.caa_id && s.caa_release_mbid ? `${s.caa_release_mbid}/${s.caa_id}` : "", count: s.listen_count,
+		})),
+		topArtists: (artists?.artists ?? []).map((a) => ({ name: a.artist_name, key: splitArtists(a.artist_name)[0], count: a.listen_count })),
+	};
+	const perYear = Object.fromEntries((years?.listening_activity ?? []).map((y) => [y.time_range, y.listen_count]));
+	const range = Object.keys(perYear).sort();
+	while (range.length && !perYear[range[0]]) range.shift();
+	return h("div", {},
+		personHero(name, fill, `Preview · ListenBrainz statistics from ${date((artists ?? songs).last_updated)}`),
+		h("p", { className: "muted", textContent: "Exact numbers, minutes and all charts appear as soon as everything is loaded." }),
+		numbers([
+			[num(total), "streams"],
+			songs && [num(songs.total_recording_count), "different tracks"],
+			artists && [num(artists.total_artist_count), "different artists"],
+		].filter(Boolean)),
+		p.topSongs.length > 0 && ranking("Top tracks", "songs", p.topSongs, (s) => ({ title: s.title, sub: s.artist, image: s })),
+		p.topArtists.length > 0 && ranking("Top artists", "artists", p.topArtists, (a) => ({ title: a.name, image: artistItem(p, a) }), true),
+		range.length > 0 && section("Streams per year", chart(perYear, range, Math.max(...Object.values(perYear)), fill)),
+	);
 }
 
 // --- Song-Seite --------------------------------------------------------------
@@ -757,18 +792,25 @@ async function show(full = false) {
 
 	const bar = h("progress", { max: 1, value: 0 });
 	const text = h("p", { textContent: "Loading …" });
-	const status = (name, n, total, waiting) => {
-		if (current !== run) return;
+	const previews = h("div");
+	const shown = new Set();
+	report = (name, n, total, waiting) => {
 		bar.value = total ? Math.min(1, n / total) : 0;
 		text.textContent = `${name}: ${num(n)} of ${num(total ?? 0)} streams loaded${waiting ? " (short pause, ListenBrainz limit)" : ""}`;
+		// Bei wenig Rest würde die Vorschau nur kurz aufblitzen
+		if (target || zeit || total - n < 5000 || !names.includes(name) || shown.has(name)) return;
+		shown.add(name);
+		preview(name, total, color(names.indexOf(name)))
+			.then((part) => part && previews.append(part))
+			.catch((err) => console.warn("No preview:", err));
 	};
 	const key = (n) => n.toLowerCase();
-	if (full || names.some((n) => !loaded.has(key(n)))) main.replaceChildren(h("div", { className: "loading" }, text, bar));
+	if (full || pending || names.some((n) => !loaded.has(key(n)))) main.replaceChildren(h("div", { className: "loading" }, text, bar), previews);
 
 	const errors = [];
 	for (const name of names) {
 		try {
-			await fetchPerson(name, status, full);
+			await fetchPerson(name, full);
 		} catch (err) {
 			errors.push([name, err.message]);
 		}
