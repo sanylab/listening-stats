@@ -1,6 +1,6 @@
-import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js";
-import { clearCache, load } from "./data.js";
-import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js";
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=4";
+import { clearCache, load } from "./data.js?v=4";
+import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js?v=4";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
