@@ -1,6 +1,6 @@
 import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js";
 import { clearCache, load } from "./data.js";
-import { artistParts, commonArtists, commonSongs, count, day, findSong, month, period, rank, splitArtists } from "./stats.js";
+import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
@@ -17,6 +17,9 @@ const h = (tag, props = {}, ...children) => {
 const num = (n) => n.toLocaleString("en-GB");
 const streams = (n) => `${num(n)} ${n === 1 ? "stream" : "streams"}`;
 const minutes = (ms) => Math.round(ms / 60000);
+// "~" und Beschriftung, wenn Songlängen fehlen und geschätzt sind (siehe fillDurations)
+const mins = (entry) => `${entry.guessed ? "~" : ""}${num(minutes(entry.ms))} min`;
+const quality = (guessed, all) => (guessed ? (guessed === all ? "estimated" : "partly estimated") : "approx.");
 // geschützte Leerzeichen: ein Datum bricht nie um
 const date = (ts) =>
 	new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replaceAll(" ", "\u00a0");
@@ -135,7 +138,7 @@ function fetchPerson(name, status, full) {
 	const run = async () => {
 		if (!full && loaded.has(key)) return;
 		const result = await load(name, (n, total, waiting) => status(name, n, total, waiting), full);
-		loaded.set(key, result);
+		loaded.set(key, { ...result, rows: fillDurations(result.rows) });
 		counted.clear();
 	};
 	const next = queue.then(run);
@@ -245,6 +248,9 @@ const artistItem = (p, artist) => {
 
 const tip = document.getElementById("tip");
 
+const tipOff = () => {
+	tip.hidden = true;
+};
 function showTip(text, x, y) {
 	tip.textContent = text;
 	tip.hidden = false;
@@ -336,36 +342,69 @@ const svg = (tag, attributes = {}, ...children) => {
 };
 const hourName = (hour) => `${String(hour % 24).padStart(2, "0")}:00`;
 
-// Hör-Uhr: ein Keil je Stunde, 0 Uhr oben, im Uhrzeigersinn; die Länge zeigt die Streams
-function clock(hours, color) {
+// Hör-Uhr: Zifferblatt mit 12 Zeigern, je länger der Zeiger, desto mehr Streams in dieser Stunde.
+// start = 0 (Mitternacht bis Mittag) oder 12. Beide Hälften haben denselben Maßstab.
+function clockFace(hours, start, color) {
 	const max = Math.max(1, ...hours);
-	const at = (turn, r) => `${(Math.sin(turn * 2 * Math.PI) * r).toFixed(2)},${(-Math.cos(turn * 2 * Math.PI) * r).toFixed(2)}`;
-	const wedge = (hour, r) => `M0,0 L${at(hour / 24, r)} A${r},${r} 0 0 1 ${at((hour + 1) / 24, r)} Z`;
-	const face = svg("svg", { viewBox: "-124 -114 248 228", role: "img", "aria-label": `Streams by time of day, most at ${hourName(hours.indexOf(max))}` });
+	const peak = hours.indexOf(max);
+	const face = svg("svg", { viewBox: "-104 -104 208 208", role: "img", "aria-label": `Streams by time of day, most at ${hourName(peak)}` });
 	face.style.setProperty("--bar", color);
-	hours.forEach((n, hour) => {
-		const [x, y] = at(hour / 24, 100).split(",");
-		face.append(svg("line", { x1: 0, y1: 0, x2: x, y2: y }));
-		const shape = svg("path", { d: wedge(hour, (n / max) * 100), class: "wedge" });
-		const hit = svg("path", { d: wedge(hour, 100), class: "hit" });
+	face.append(svg("circle", { r: 101, class: "rim" }));
+	for (let i = 0; i < 60; i++) {
+		const hour = i % 5 === 0;
+		face.append(svg("line", { y1: -96, y2: hour ? -89 : -93, class: hour ? "tick hour" : "tick", transform: `rotate(${i * 6})` }));
+	}
+	const hits = [];
+	for (let i = 0; i < 12; i++) {
+		const angle = (i * Math.PI) / 6;
+		const label = svg("text", { x: (Math.sin(angle) * 79).toFixed(1), y: (-Math.cos(angle) * 79).toFixed(1) });
+		label.textContent = i || 12;
+		face.append(label);
+
+		const n = hours[start + i];
+		// Die Länge zählt ab dem Rand der Nabe, sonst wären kurze Zeiger verdeckt
+		const hand = svg("line", {
+			y2: -8 - (n / max) * 58,
+			class: start + i === peak ? "hand peak" : "hand",
+			transform: `rotate(${i * 30})`,
+		});
+		if (n) face.append(hand);
+
+		const hit = svg("path", { d: "M0,0 L-26,-97 A100,100 0 0 1 26,-97 Z", class: "hit", transform: `rotate(${i * 30})` });
 		const point = (e) => {
-			shape.classList.add("hover");
-			showTip(`${hourName(hour)}–${hourName(hour + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
+			hand.classList.add("hover");
+			showTip(`${hourName(start + i)}–${hourName(start + i + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
 		};
 		hit.addEventListener("pointermove", point);
 		hit.addEventListener("pointerdown", point);
 		hit.addEventListener("pointerleave", () => {
-			shape.classList.remove("hover");
-			tip.hidden = true;
+			hand.classList.remove("hover");
+			tipOff();
 		});
-		face.append(shape, hit);
-	});
-	for (const [hour, x, y] of [[0, 0, -105], [6, 113, 3], [12, 0, 111], [18, -113, 3]]) {
-		const label = svg("text", { x, y });
-		label.textContent = hourName(hour);
-		face.append(label);
+		hits.push(hit);
 	}
-	return h("div", { className: "clock" }, face);
+	face.append(svg("circle", { r: 7, class: "hub" }), ...hits);
+	return h("div", { className: "clock" }, face,
+		h("p", {}, hours[peak] ? `Peak hour: ${hourName(peak)}–${hourName(peak + 1)}` : ""));
+}
+
+// Eine Uhr je Person, gemeinsam umschaltbar; am Anfang die Tageshälfte mit mehr Streams
+function clocks(people) {
+	const half = (start) => people.reduce((sum, p) => sum + p.hours.slice(start, start + 12).reduce((a, b) => a + b, 0), 0);
+	const body = h("div", { className: "clocks" });
+	const buttons = [[0, "AM", "Midnight to noon"], [12, "PM", "Noon to midnight"]].map(([start, text, title]) =>
+		h("button", { textContent: text, title, onclick: () => draw(start) }));
+	const draw = (start) => {
+		buttons.forEach((b, i) => b.setAttribute("aria-pressed", i * 12 === start));
+		body.replaceChildren(...people.map((p) => h("div", {},
+			people.length > 1 && h("h3", {}, dot(p.color), p.name),
+			clockFace(p.hours, start, p.color))));
+	};
+	draw(half(12) > half(0) ? 12 : 0);
+	return h("section", {},
+		h("div", { className: "head" }, h("h2", { textContent: people.length > 1 ? "Listening clocks" : "Listening clock" }), h("div", { className: "switch" }, buttons)),
+		h("small", { textContent: "Each hand points to an hour. The longer the hand, the more streams." }),
+		body);
 }
 
 // --- Bausteine ---------------------------------------------------------------
@@ -383,8 +422,8 @@ const numbers = (items) => h("dl", { className: "numbers" }, items.map(([value, 
 
 const totals = (p) => [
 	[num(p.total), "streams"],
-	[num(minutes(p.ms)), "minutes streamed (approx.)"],
-	[num(Math.round(p.ms / 3600000)), "hours streamed (approx.)"],
+	[num(minutes(p.ms)), `minutes streamed (${quality(p.guessed, p.total)})`],
+	[num(Math.round(p.ms / 3600000)), `hours streamed (${quality(p.guessed, p.total)})`],
 	[num(p.topSongs.length), "different tracks"],
 	[num(p.topArtists.length), "different artists"],
 	[num(p.topAlbums.length), "different albums"],
@@ -444,7 +483,7 @@ function ranking(title, id, items, describe, round) {
 			cover(d.image, d.title, round ? "round" : ""),
 			h("strong", { textContent: `${rank(items, item.count)}. ${d.title}` }),
 			d.sub && h("small", { textContent: d.sub }),
-			h("small", { textContent: `${streams(item.count)} · ${num(minutes(item.ms))} min` }),
+			h("small", { textContent: `${streams(item.count)} · ${mins(item)}` }),
 		));
 	};
 	const row = (item) => {
@@ -453,7 +492,7 @@ function ranking(title, id, items, describe, round) {
 			h("span", { className: "pos", textContent: rank(items, item.count) }),
 			cover(d.image, d.title, round ? "small round" : "small"),
 			h("span", { className: "name" }, h("span", { textContent: d.title }), d.sub && h("small", { textContent: d.sub })),
-			h("span", { className: "n" }, num(item.count), h("small", { textContent: `${num(minutes(item.ms))} min` })),
+			h("span", { className: "n" }, num(item.count), h("small", { textContent: mins(item) })),
 		));
 	};
 	const draw = () => {
@@ -480,7 +519,7 @@ const albumRanking = (albums, id) => ranking("Top albums", id, albums, (a) => ({
 
 // Rangliste der Personen nach gehörten Minuten. entries[i] gehört zu people[i].
 function leaderboard(people, entries) {
-	const rows = people.map((p, i) => ({ p, ms: entries[i]?.ms ?? 0, count: entries[i]?.count ?? 0 }))
+	const rows = people.map((p, i) => ({ p, ms: entries[i]?.ms ?? 0, count: entries[i]?.count ?? 0, guessed: entries[i]?.guessed ?? 0 }))
 		.sort((a, b) => b.ms - a.ms || b.count - a.count);
 	const max = Math.max(1, ...rows.map((r) => r.ms));
 	return section("Leaderboard", h("ol", { className: "list" }, rows.map((r, i) => {
@@ -490,9 +529,9 @@ function leaderboard(people, entries) {
 		return h("li", {}, h("div", { className: "row" },
 			h("span", { className: "pos", textContent: i + 1 }),
 			h("span", { className: "name" }, h("span", {}, dot(r.p.color), r.p.name), bar),
-			h("span", { className: "n" }, `${num(minutes(r.ms))} min`, h("small", { textContent: streams(r.count) })),
+			h("span", { className: "n" }, mins(r), h("small", { textContent: streams(r.count) })),
 		));
-	})));
+	})), rows.some((r) => r.guessed) && h("small", { className: "note", textContent: "~ includes estimates: 3:30 per stream where ListenBrainz has no track length." }));
 }
 
 const friendsHint = () => h("p", { className: "muted", textContent: "Add friends at the top to see a leaderboard." });
@@ -546,7 +585,7 @@ function profile(p, v) {
 		// Bei kurzen Zeiträumen zeigen schon die Tages-Diagramme alles
 		p.total > 0 && v.bucket === month && section("Streams per month", chart(p.series, v.range, Math.max(...Object.values(p.series)), p.color)),
 		section("Streams per day", dayCharts(year.series, p.color)),
-		p.total > 0 && section("Listening clock", h("small", { textContent: "When you listen, by hour of the day" }), clock(p.hours, p.color)),
+		p.total > 0 && clocks([p]),
 		hidden.length > 0 && h("p", { className: "muted" }, "Not counted (this browser only): ",
 			hidden.map((x, i) => h("button", {
 				className: "chip", textContent: `${x.label} ✕`, title: "Count again",
@@ -581,7 +620,7 @@ function songPage(people, song, names, v) {
 					? [
 						numbers([
 							[num(hit.count), "times streamed"],
-							[num(minutes(hit.ms)), "minutes streamed (approx.)"],
+							[num(minutes(hit.ms)), `minutes streamed (${quality(hit.guessed, hit.count)})`],
 							[duration(hit.length), "track length"],
 							[date(hit.first), "first streamed"],
 							[date(hit.last), "last streamed"],
@@ -624,7 +663,7 @@ function artistPage(people, target, names, v) {
 					? [
 						numbers([
 							[num(entry.count), "times streamed"],
-							[num(minutes(entry.ms)), "minutes streamed (approx.)"],
+							[num(minutes(entry.ms)), `minutes streamed (${quality(entry.guessed, entry.count)})`],
 							[date(entry.first), "first streamed"],
 							[date(entry.last), "last streamed"],
 							[`#${num(rank(p.topArtists, entry.count))}`, "rank among artists"],
@@ -654,7 +693,7 @@ function compare(people, names, v) {
 	return [
 		h("h1", { textContent: "Comparison" }),
 		h("div", { className: "summary" }, periodPicker(names, v.zeit)),
-		leaderboard(people, people.map((p) => ({ ms: p.ms, count: p.total }))),
+		leaderboard(people, people.map((p) => ({ ms: p.ms, count: p.total, guessed: p.guessed }))),
 		h("div", { className: "cards" }, people.map((p) => h("section", {},
 			h("h2", {}, dot(p.color), navLink(href([p.name]), {}, p.name)),
 			numbers([
@@ -665,8 +704,7 @@ function compare(people, names, v) {
 		))),
 		section(v.bucket === day ? "Streams per day" : "Streams per month",
 			people.map((p) => [h("h3", {}, dot(p.color), p.name), chart(p.series, v.range, max, p.color)])),
-		section("Listening clocks", h("div", { className: "cards" },
-			people.map((p) => h("div", {}, h("h3", {}, dot(p.color), p.name), clock(p.hours, p.color))))),
+		clocks(people),
 		h("div", { className: "columns" },
 			section(`Artists in common (${num(artists.length)})`,
 				list(artists, (a) => h("li", {}, navLink(href(names, { artist: a.name }), { className: "row" },

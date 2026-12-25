@@ -107,7 +107,7 @@ a.tile:hover strong { text-decoration: underline; }
 a.row:hover { background: var(--card); }
 .pos { flex: none; width: 2.5em; color: var(--muted); font-size: 14px; text-align: right; }
 .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.name > span { display: block; }
+.name > span:not(.values) { display: block; }
 .n { flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .values { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; }
 
@@ -131,13 +131,21 @@ a.row:hover { background: var(--card); }
 .genres .chip { font-size: 16px; }
 .genres .chip small { display: inline; }
 .hero a { text-underline-offset: 3px; }
-.clock { max-width: 440px; margin: 12px auto 0; }
+.note { margin-top: 8px; }
+.switch { display: flex; gap: 4px; }
+.switch [aria-pressed="true"] { background: var(--ink); color: var(--page); }
+.clocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px 32px; margin-top: 16px; }
+.clock { max-width: 360px; margin: 0 auto; }
 .clock svg { display: block; width: 100%; height: auto; }
-.clock line { stroke: var(--line); stroke-width: 0.6; }
-.clock .wedge { fill: var(--bar); stroke: var(--page); stroke-width: 0.8; }
-.clock .wedge.hover { filter: brightness(1.3); }
+.clock .rim { fill: var(--card); stroke: var(--line); stroke-width: 2; }
+.clock .tick { stroke: var(--muted); stroke-width: 0.6; opacity: 0.6; }
+.clock .tick.hour { stroke: var(--ink); stroke-width: 1.6; opacity: 1; }
+.clock text { fill: var(--ink); font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+.clock .hand { stroke: var(--bar); stroke-width: 3.2; stroke-linecap: round; opacity: 0.6; }
+.clock .hand.peak, .clock .hand.hover { opacity: 1; }
+.clock .hub { fill: var(--ink); }
 .clock .hit { fill: transparent; }
-.clock text { fill: var(--muted); font-size: 9px; text-anchor: middle; }
+.clock p { margin: 8px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
 
 .table summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .table table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }

@@ -69,8 +69,23 @@ export function period(id, now = new Date()) {
 	return [0, Infinity];
 }
 
+const GUESS = 210_000; // 3:30, wenn die Länge eines Songs nirgends steht
+
+// Plays ohne Dauer: Länge desselben Songs aus einem anderen Play, sonst geschätzt (dann steht hinten true).
+export function fillDurations(rows) {
+	if (rows.every((r) => r[4] > 0)) return rows;
+	const id = (r) => `${parts(r[1] ?? "")[0]?.[0]}|${titleKey(r[2] ?? "")}`;
+	const known = new Map();
+	for (const r of rows) if (r[4] > 0) known.set(id(r), Math.max(known.get(id(r)) ?? 0, r[4]));
+	return rows.map((r) => {
+		if (r[4] > 0) return r;
+		const ms = known.get(id(r));
+		return [...r.slice(0, 4), ms ?? GUESS, r[5] ?? "", r[6] ?? "", !ms];
+	});
+}
+
 // Trägt einen Play in die Songs bzw. Alben ein: gleicher Schlüssel + gemeinsamer Artist = derselbe Eintrag.
-function add(groups, key, names, ts, ms, bucket, title, artist, release, cover) {
+function add(groups, key, names, ts, ms, guessed, bucket, title, artist, release, cover) {
 	let group = groups.get(key);
 	if (!group) groups.set(key, (group = []));
 	let entry;
@@ -84,6 +99,7 @@ function add(groups, key, names, ts, ms, bucket, title, artist, release, cover) 
 		for (const a of other.artists) entry.artists.add(a);
 		entry.count += other.count;
 		entry.ms += other.ms;
+		entry.guessed += other.guessed;
 		entry.length = Math.max(entry.length, other.length);
 		addSeries(entry.series, other.series);
 		entry.first = Math.min(entry.first, other.first);
@@ -93,14 +109,15 @@ function add(groups, key, names, ts, ms, bucket, title, artist, release, cover) 
 		group.splice(i--, 1);
 	}
 	if (!entry) {
-		entry = { key, artists: new Set(), count: 0, ms: 0, length: 0, first: ts, last: 0, series: {}, title: "", artist: "", release: "", cover: "" };
+		entry = { key, artists: new Set(), count: 0, ms: 0, guessed: 0, length: 0, first: ts, last: 0, series: {}, title: "", artist: "", release: "", cover: "" };
 		group.push(entry);
 	}
 	for (const [a] of names) entry.artists.add(a);
 	entry.count++;
 	entry.ms += ms;
+	if (guessed) entry.guessed++;
 	// Songlänge = längster Play (gehört werden kann höchstens der ganze Song)
-	entry.length = Math.max(entry.length, ms);
+	else entry.length = Math.max(entry.length, ms);
 	entry.series[bucket] = (entry.series[bucket] ?? 0) + 1;
 	if (ts < entry.first) entry.first = ts;
 	if (ts > entry.last) [entry.last, entry.title, entry.artist] = [ts, title, artist];
@@ -109,7 +126,8 @@ function add(groups, key, names, ts, ms, bucket, title, artist, release, cover) 
 }
 
 /**
- * rows: [[Zeitstempel, Artist, Titel, ID, gehörte ms, Album, Cover]], Reihenfolge egal.
+ * rows: [[Zeitstempel, Artist, Titel, ID, gehörte ms, Album, Cover, Dauer geschätzt?]], Reihenfolge egal.
+ * guessed zählt überall die Plays mit geschätzter Dauer.
  * excluded: [{key: Titel-Schlüssel, artists: [Artist-Schlüssel]}]
  * bucket: Einteilung für die Verlaufs-Diagramme (month oder day)
  */
@@ -121,42 +139,46 @@ export function count(rows, excluded = [], bucket = month) {
 	const hours = new Array(24).fill(0); // Streams je Tageszeit
 	let total = 0;
 	let totalMs = 0;
+	let totalGuessed = 0;
 	let first = Infinity;
 	let last = 0;
 
-	for (const [ts, artist, title, , ms = 0, release = "", cover = ""] of rows) {
+	for (const [ts, artist, title, , ms = 0, release = "", cover = "", guessed = false] of rows) {
 		const key = titleKey(title ?? "");
 		const names = parts(artist ?? "");
 		if (excluded.some((x) => x.key === key && names.some(([a]) => x.artists.includes(a)))) continue;
 		const at = bucket(ts);
 		total++;
 		totalMs += ms;
+		if (guessed) totalGuessed++;
 		hours[new Date(ts * 1000).getHours()]++;
 		series[at] = (series[at] ?? 0) + 1;
 		if (ts < first) first = ts;
 		if (ts > last) last = ts;
 		if (!names.length) continue;
 		const album = albumKey(release);
-		if (album) add(albumGroups, album, names, ts, ms, at, release, artist, release, cover);
+		if (album) add(albumGroups, album, names, ts, ms, guessed, at, release, artist, release, cover);
 		if (!key) continue;
 
 		for (const [a, name] of names) {
 			let entry = artists.get(a);
-			if (!entry) artists.set(a, (entry = { key: a, name, count: 0, ms: 0, first: ts, last: 0, series: {} }));
+			if (!entry) artists.set(a, (entry = { key: a, name, count: 0, ms: 0, guessed: 0, first: ts, last: 0, series: {} }));
 			entry.count++;
 			entry.ms += ms;
+			if (guessed) entry.guessed++;
 			entry.series[at] = (entry.series[at] ?? 0) + 1;
 			if (ts < entry.first) entry.first = ts;
 			if (ts > entry.last) [entry.last, entry.name] = [ts, name]; // Schreibweise vom letzten Play
 		}
 		if (key === "unknown track name") continue; // kein Song, der Artist zählt trotzdem
-		add(groups, key, names, ts, ms, at, title, artist, release, cover);
+		add(groups, key, names, ts, ms, guessed, at, title, artist, release, cover);
 	}
 
 	const byCount = (a, b) => b.count - a.count || b.last - a.last;
 	return {
 		total,
 		ms: totalMs,
+		guessed: totalGuessed,
 		series,
 		hours,
 		first: total ? first : 0,
@@ -198,6 +220,7 @@ function findByKeys(data, key, wanted) {
 		artist: latest.artist,
 		count: total,
 		ms: hits.reduce((sum, hit) => sum + hit.ms, 0),
+		guessed: hits.reduce((sum, hit) => sum + hit.guessed, 0),
 		length: Math.max(...hits.map((hit) => hit.length)),
 		release: latest.release || hits.find((hit) => hit.release)?.release || "",
 		cover: latest.cover || hits.find((hit) => hit.cover)?.cover || "",
