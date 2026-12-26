@@ -30,15 +30,13 @@ async function get(path, onWait) {
 		let response;
 		running++;
 		try {
-			response = await fetch(`${API}/1/${path}`);
+			response = await fetch(`${API}/1/${path}`, { signal: AbortSignal.timeout(60_000) }).finally(() => running--);
 			readLimit(response.headers);
+			if (response.status === 204) return null; // keine fertige Statistik vorhanden
+			if (response.ok) return (await response.json()).payload;
 		} catch {
-			response = undefined; // Netzwerkfehler
-		} finally {
-			running--;
+			response = undefined; // Netzwerkfehler, oder die Antwort kam abgeschnitten oder gar nicht zu Ende an
 		}
-		if (response?.status === 204) return null; // keine fertige Statistik vorhanden
-		if (response?.ok) return (await response.json()).payload;
 		if (response?.status === 404) throw new Error("There is no ListenBrainz user with this name.");
 		if (response && response.status < 500 && response.status !== 429) {
 			throw new Error(`ListenBrainz answered with error ${response.status}.`);
@@ -184,6 +182,26 @@ export const writeCache = async (name, key, value) => {
 		console.warn("Cache not writable:", err);
 	}
 };
+
+// Zwischenstand eines abgebrochenen ersten Ladens: [key, "part"] = {todo, serverCount, chunks},
+// [key, "part", i] = die Zeilen. So wird jede Zeile nur einmal geschrieben, auch bei sehr langer Historie.
+async function readPart(key) {
+	const head = await readCache("users", [key, "part"]);
+	const rows = [];
+	for (let i = 0; i < (head?.chunks ?? 0); i++) {
+		const chunk = await readCache("users", [key, "part", i]);
+		if (!chunk) return undefined; // Speicher war voll: lieber neu laden als eine Lücke
+		for (const row of chunk) rows.push(row);
+	}
+	return rows.length ? { ...head, rows } : undefined;
+}
+async function dropPart(key) {
+	try {
+		await request((await store("users", "readwrite")).delete(IDBKeyRange.bound([key, "part"], [key, "part", []])));
+	} catch (err) {
+		console.warn("Cache not cleared:", err);
+	}
+}
 export const clearCache = async () => {
 	try {
 		for (const name of ["users", "covers"]) await request((await store(name, "readwrite")).clear());
@@ -217,13 +235,12 @@ async function fetchOverview(name) {
 export async function load(name, onProgress, full = false) {
 	const key = name.toLowerCase();
 	const cached = full ? undefined : await readCache("users", key);
-	const partKey = [key, "part"]; // Zwischenstand eines abgebrochenen ersten Ladens
 	if (!cached) overview(name); // schon mal anfragen, damit die Vorschau schnell da ist
 	try {
 		const { count: serverCount } = await get(`user/${encodeURIComponent(name)}/listen-count`);
 		const save = async (rows) => {
 			await writeCache("users", key, { rows, serverCount });
-			if (!cached) await writeCache("users", partKey, undefined);
+			if (!cached) await dropPart(key);
 			return { rows };
 		};
 
@@ -241,12 +258,21 @@ export async function load(name, onProgress, full = false) {
 			if (!uploaded && serverCount >= cached.serverCount) return save(rows);
 		}
 
-		const all = (part) => {
+		const all = async (part) => {
 			onProgress?.(part?.rows.length ?? 0, serverCount, false);
-			return fetchListens(name, 0, (n, waiting) => onProgress?.(n, serverCount, waiting), part,
-				cached || full ? undefined : (state) => writeCache("users", partKey, { ...state, serverCount: part?.serverCount ?? serverCount }));
+			if (!part) await dropPart(key);
+			let chunks = part?.chunks ?? 0;
+			let saved = part?.rows.length ?? 0;
+			const savePart = async ({ rows, todo }) => {
+				const fresh = rows.slice(saved);
+				saved = rows.length;
+				const i = chunks++;
+				await writeCache("users", [key, "part", i], fresh);
+				await writeCache("users", [key, "part"], { todo, serverCount: part?.serverCount ?? serverCount, chunks: i + 1 });
+			};
+			return fetchListens(name, 0, (n, waiting) => onProgress?.(n, serverCount, waiting), part, cached || full ? undefined : savePart);
 		};
-		const part = cached || full ? undefined : await readCache("users", partKey);
+		const part = cached || full ? undefined : await readPart(key);
 		if (part && serverCount >= part.serverCount) {
 			const newest = part.rows[0][0]; // die erste Zeile stammt immer von der allerersten Seite
 			const rows = await all(part);
