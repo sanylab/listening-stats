@@ -1,6 +1,6 @@
-import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=7";
-import { clearCache, load, overview } from "./data.js?v=7";
-import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js?v=7";
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=8";
+import { clearCache, load, overview } from "./data.js?v=8";
+import { artistParts, commonArtists, commonSongs, count, day, fillDurations, findSong, month, period, rank, splitArtists } from "./stats.js?v=8";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
@@ -125,6 +125,39 @@ function setExcluded(name, list) {
 	if (!remember(excludedKey(name), JSON.stringify(list))) alert("This browser does not allow saving here.");
 	counted.clear();
 	show();
+}
+
+// --- Favoriten (nur in diesem Browser) ---------------------------------------
+
+function favorites() {
+	try {
+		const list = JSON.parse(stored("favoriten"));
+		return Array.isArray(list) ? list.filter((n) => typeof n === "string" && n) : [];
+	} catch {
+		return [];
+	}
+}
+const same = (a) => (b) => a.toLowerCase() === b.toLowerCase();
+
+function star(name) {
+	const on = favorites().some(same(name));
+	return h("button", {
+		className: "star", textContent: on ? "★" : "☆", ariaPressed: on, ariaLabel: `Favorite ${name}`,
+		title: on ? "Remove from favorites" : "Add to favorites",
+		onclick: () => {
+			const others = favorites().filter((n) => !same(name)(n));
+			if (!remember("favoriten", JSON.stringify(on ? others : [...others, name]))) alert("This browser does not allow saving here.");
+			const { names, target } = route();
+			chips(names, target);
+		},
+	});
+}
+
+function addPerson(name) {
+	const { names, target } = route();
+	if (!name || names.some(same(name))) return;
+	if (names.length >= MAX_PEOPLE) return alert(`${MAX_PEOPLE} people at most.`);
+	go(href([...names, name], target));
 }
 
 // --- Daten -------------------------------------------------------------------
@@ -764,10 +797,18 @@ let run = 0;
 
 function chips(names, target) {
 	document.getElementById("people").replaceChildren(...names.map((name, i) => h("span", { className: "chip" },
+		star(name),
 		dot(color(i)),
 		navLink(href([name]), {}, name),
 		navLink(href(names.filter((n) => n !== name), target), { ariaLabel: `Remove ${name}`, title: "Remove" }, "✕"),
 	)));
+	// Ein Klick auf einen Favoriten nimmt die Person dazu; wer schon ausgewählt ist, steht oben
+	const others = favorites().filter((n) => !names.some(same(n)));
+	const box = document.getElementById("favorites");
+	box.hidden = !others.length;
+	box.replaceChildren(h("small", { textContent: "Favorites" }), ...others.map((name) => h("span", { className: "chip" },
+		star(name),
+		h("button", { className: "pick", textContent: name, title: `Add ${name}`, onclick: () => addPerson(name) }))));
 }
 
 async function show(full = false) {
@@ -786,6 +827,7 @@ async function show(full = false) {
 		main.replaceChildren(
 			h("h1", { textContent: "Whose music?" }),
 			h("p", { textContent: "Enter a ListenBrainz username at the top. Add two or more to compare them." }),
+			h("p", { className: "muted", textContent: "Tap the star next to a name to keep that person as a favorite. Next time one tap is enough." }),
 		);
 		return;
 	}
@@ -839,21 +881,18 @@ document.getElementById("add").addEventListener("submit", (e) => {
 	e.preventDefault();
 	const input = e.target.elements.name;
 	const name = input.value.trim();
-	const { names, target } = route();
 	input.value = "";
-	if (!name || names.some((n) => n.toLowerCase() === name.toLowerCase())) return;
-	if (names.length >= MAX_PEOPLE) return alert(`${MAX_PEOPLE} people at most.`);
-	go(href([...names, name], target));
+	addPerson(name);
 });
 
 document.getElementById("reload").addEventListener("click", () => show(true));
 document.getElementById("covers-off").addEventListener("click", () => setExternal(false));
 document.getElementById("forget").addEventListener("click", async () => {
-	if (!confirm("Delete everything this site saved in this browser? This includes the tracks you chose not to count.")) return;
+	if (!confirm("Delete everything this site saved in this browser? This includes your favorites and the tracks you chose not to count.")) return;
 	await clearCache();
 	try {
 		// nur eigene Einträge: andere Seiten unter derselben Domain teilen sich den Speicher
-		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|bilder$)/.test(key)) localStorage.removeItem(key);
+		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|bilder$|favoriten$)/.test(key)) localStorage.removeItem(key);
 	} catch {}
 	location.replace(location.pathname); // lädt neu, damit auch nichts im Arbeitsspeicher bleibt
 });

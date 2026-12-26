@@ -49,6 +49,12 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; pad
 .chip a { text-decoration: none; }
 .chip a:last-child { color: var(--muted); padding: 4px 8px; margin: -4px -8px -4px -4px; }
 #add { display: flex; gap: 8px; }
+#favorites { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+button.star, button.pick { border: 0; background: none; font-size: 14px; }
+button.star { margin: -6px -8px -6px -12px; padding: 6px 8px 6px 12px; font-size: 18px; line-height: 24px; color: var(--muted); }
+button.star[aria-pressed="true"] { color: var(--series-4); }
+button.pick { margin: -6px -12px -6px -4px; padding: 8px 14px 8px 4px; }
+#favorites .chip:hover { background: var(--line); }
 input, button, select { font: inherit; font-size: 16px; color: inherit; }
 input { width: 210px; min-width: 0; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); }
 button, select { padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: pointer; }
@@ -166,6 +172,9 @@ footer button { margin-right: 16px; }
 	h2 { font-size: 22px; }
 	#add { width: 100%; }
 	#add input { flex: 1; }
+	button.star, button.pick { min-height: 44px; }
+	button.star { padding-right: 12px; }
+	.chip a:last-child { padding: 12px 14px; margin: -12px -12px -12px -8px; }
 	.hero { gap: 16px; }
 	.avatar { width: 72px; height: 72px; font-size: 32px; }
 	.cover.big { width: 120px; font-size: 44px; }
