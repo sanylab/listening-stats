@@ -212,6 +212,12 @@ export const clearCache = async () => {
 
 // -----------------------------------------------------------------------------
 
+// Was gerade läuft (Zeile wie oben, ohne Zeitstempel) oder undefined
+export async function playingNow(name) {
+	const listen = (await get(`user/${encodeURIComponent(name)}/playing-now`))?.listens?.[0];
+	return listen && toRow(listen);
+}
+
 // Fertige Statistik von ListenBrainz für die Vorschau; fehlt etwas davon, steht dort null.
 const overviews = new Map();
 export function overview(name) {

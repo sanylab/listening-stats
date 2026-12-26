@@ -152,6 +152,24 @@ a.row:hover { background: var(--card); }
 .clock .hub { fill: var(--ink); }
 .clock .hit { fill: transparent; }
 .clock p { margin: 8px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+.now:empty { display: none; }
+.weekdays { list-style: none; margin: 0; padding: 0; }
+.weekdays li { display: grid; grid-template-columns: 2.5em 1fr 7em; gap: 12px; align-items: center; padding: 4px 0; font-size: 14px; }
+.weekdays .meter { height: 12px; margin: 0; border-radius: 0 4px 4px 0; }
+
+/* Kalender: Kästchen von kaum (Kartenfarbe) bis viel (volle Farbe der Person) */
+.calendar { display: grid; grid-template-columns: 2.6em repeat(var(--weeks), minmax(12px, 1fr)); grid-template-rows: 16px; gap: 3px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; font-size: 11px; line-height: 1; color: var(--muted); }
+.calendar span { width: 0; white-space: nowrap; }
+.calendar .weekday { position: sticky; left: 0; width: auto; display: flex; align-items: center; background: var(--page); }
+.calendar i { aspect-ratio: 1; border-radius: 3px; background: var(--card); }
+.calendar i:hover { outline: 1px solid var(--ink); outline-offset: -1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--card); }
+i.level-1 { background: color-mix(in srgb, var(--bar) 35%, var(--card)); }
+i.level-2 { background: color-mix(in srgb, var(--bar) 55%, var(--card)); }
+i.level-3 { background: color-mix(in srgb, var(--bar) 77%, var(--card)); }
+i.level-4 { background: var(--bar); }
 
 .table summary { cursor: pointer; font-size: 13px; color: var(--muted); }
 .table table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }

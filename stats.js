@@ -137,6 +137,7 @@ export function count(rows, excluded = [], bucket = month) {
 	const artists = new Map();
 	const series = {};
 	const hours = new Array(24).fill(0); // Streams je Tageszeit
+	const weekdays = new Array(7).fill(0); // Montag zuerst
 	let total = 0;
 	let totalMs = 0;
 	let totalGuessed = 0;
@@ -151,7 +152,9 @@ export function count(rows, excluded = [], bucket = month) {
 		total++;
 		totalMs += ms;
 		if (guessed) totalGuessed++;
-		hours[new Date(ts * 1000).getHours()]++;
+		const time = new Date(ts * 1000);
+		hours[time.getHours()]++;
+		weekdays[(time.getDay() + 6) % 7]++;
 		series[at] = (series[at] ?? 0) + 1;
 		if (ts < first) first = ts;
 		if (ts > last) last = ts;
@@ -181,9 +184,11 @@ export function count(rows, excluded = [], bucket = month) {
 		guessed: totalGuessed,
 		series,
 		hours,
+		weekdays,
 		first: total ? first : 0,
 		last,
 		groups,
+		albumGroups,
 		artists,
 		topSongs: [...groups.values()].flat().sort(byCount),
 		topArtists: [...artists.values()].sort(byCount),
@@ -205,9 +210,14 @@ export const rank = (sorted, n) => {
 
 // Wie findSong im Plugin: alle Einträge mit diesem Titel und einem der Artists
 export const findSong = (data, title, artist) => findByKeys(data, normTitle(title), splitArtists(artist));
+export const findAlbum = (data, title, artist) => findByKeys(data, norm(title), splitArtists(artist), data.albumGroups, data.topAlbums);
 
-function findByKeys(data, key, wanted) {
-	const hits = (data.groups.get(key) ?? []).filter((e) => wanted.some((a) => e.artists.has(a)));
+// Alle Plays von diesem Album (album = Ergebnis von findAlbum)
+export const albumRows = (rows, album) =>
+	rows.filter((r) => albumKey(r[5] ?? "") === album.key && parts(r[1] ?? "").some(([a]) => album.artists.has(a)));
+
+function findByKeys(data, key, wanted, groups = data.groups, sorted = data.topSongs) {
+	const hits = (groups.get(key) ?? []).filter((e) => wanted.some((a) => e.artists.has(a)));
 	if (!hits.length) return undefined;
 	const series = {};
 	for (const hit of hits) addSeries(series, hit.series);
@@ -224,7 +234,7 @@ function findByKeys(data, key, wanted) {
 		length: Math.max(...hits.map((hit) => hit.length)),
 		release: latest.release || hits.find((hit) => hit.release)?.release || "",
 		cover: latest.cover || hits.find((hit) => hit.cover)?.cover || "",
-		rank: rank(data.topSongs, total), // Treffer selbst haben nie mehr als ihre Summe
+		rank: rank(sorted, total), // Treffer selbst haben nie mehr als ihre Summe
 		first: Math.min(...hits.map((hit) => hit.first)),
 		last: latest.last,
 		series,
@@ -261,6 +271,18 @@ export function commonSongs(all) {
 	}
 	return sortShared(result);
 }
+
+// Übereinstimmung von 0 bis 1: der Anteil der Streams, der bei allen auf dieselben Einträge fällt.
+// common = commonArtists(all) bzw. commonSongs(all), tops = topArtists bzw. topSongs je Person
+export const overlap = (common, tops) => {
+	const totals = tops.map((top) => sum(top.map((e) => e.count)));
+	return Math.min(1, sum(common.map(({ counts }) => Math.min(...counts.map((n, i) => n / totals[i])))));
+};
+
+// Was nur diese Person gehört hat
+export const onlyArtists = (own, others) => own.topArtists.filter((a) => !others.some((d) => d.artists.has(a.key)));
+export const onlySongs = (own, others) =>
+	own.topSongs.filter((s) => !others.some((d) => (d.groups.get(s.key) ?? []).some((e) => [...s.artists].some((a) => e.artists.has(a)))));
 
 // Am wichtigsten ist, was alle oft gehört haben
 const sum = (list) => list.reduce((a, b) => a + b, 0);
