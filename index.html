@@ -14,6 +14,10 @@
 <body>
 	<header>
 		<a class="brand" href="#" data-nav>Listening stats</a>
+		<div id="search" hidden>
+			<input type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" aria-label="Search artists, tracks and albums" placeholder="Search" autocomplete="off" spellcheck="false">
+			<ul id="results" role="listbox" aria-label="Search results" hidden></ul>
+		</div>
 		<div id="people"></div>
 		<button id="open" popovertarget="add" hidden>Add person</button>
 		<div id="add" popover>

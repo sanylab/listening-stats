@@ -87,16 +87,27 @@ export function sentences(data, bucketDays) {
 		notice(most / total, bucketDays < 56 ? 0.25 : 0.2, (p) => `${name} is the big music day: ${p}% of all streams`);
 	}
 	// Gleichanteil je 21 % (5 Stunden). Nachts schlafen die meisten, deshalb fällt schon ein Viertel auf.
+	const before = found.length;
 	notice(share(0, 5), 0.25, (p) => `Late nights: ${p}% of all streams are between midnight and 5 am`);
 	notice(share(5, 10), 0.3, (p) => `Early starts: ${p}% of all streams are between 5 and 10 am`);
+	// Gleichanteil 4 %, auf 14 wache Stunden verteilt 7 %. Nur ohne die beiden Sätze davor, sonst steht dasselbe zweimal da.
+	if (found.length === before) {
+		const most = Math.max(...hours);
+		const hour = (h) => `${String(h % 24).padStart(2, "0")}:00`;
+		const peak = hours.indexOf(most);
+		notice(most / total, 0.08, (p) => `Peak hour is ${hour(peak)} to ${hour(peak + 1)}: ${p}% of all streams`);
+	}
 	// Üblich sind für den Spitzenreiter unter 10 % (Artist) bzw. 1-2 % (Song)
 	const song = topSongs[0];
 	const repeat = song?.count >= 15 && song.count / total >= 0.05;
 	if (repeat) notice(song.count / total, 0.05, (p) => `“${song.title}” by ${song.artist} is on repeat: ${p}% of all streams`);
 	// Besteht der Artist fast nur aus diesem Song, sagt ein zweiter Satz nichts Neues
-	const artist = topArtists[0];
-	if (artist && !(repeat && song.artists.has(artist.key) && song.count >= 0.8 * artist.count))
-		notice(artist.count / total, 0.15, (p) => `${artist.name} is on heavy rotation: ${p}% of all streams`);
+	const [artist, second] = topArtists;
+	if (artist && !(repeat && song.artists.has(artist.key) && song.count >= 0.8 * artist.count)) {
+		if (artist.count / total >= 0.1) notice(artist.count / total, 0.1, (p) => `${artist.name} is on heavy rotation: ${p}% of all streams`);
+		// Über viele Jahre verteilt sich alles, dann zählt der Abstand zum Nächsten
+		else if (second && artist.count / total >= 0.05) notice(artist.count / second.count, 1.5, (p) => `${artist.name} is far ahead: ${(p / 100).toFixed(1)} times as many streams as ${second.name}`);
+	}
 	// Sieben von zehn Streams ein anderer Song: kaum Wiederholungen
 	notice(topSongs.length / total, 0.7, () => `A wide mix: ${topSongs.length.toLocaleString("en-GB")} different tracks in ${total.toLocaleString("en-GB")} streams`);
 

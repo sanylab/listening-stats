@@ -81,12 +81,16 @@ export function dropWaiting() {
 	}
 }
 
+const keyOf = (item) => {
+	const [artist] = splitArtists(item.artist);
+	const name = norm(item.release || item.title);
+	return artist && name ? `2|${artist}|${name}` : "";
+};
+
 /** item: {artist, release, title} -> {url, genre} oder null (Suche nicht möglich) */
 function find(item, queue) {
-	const artists = splitArtists(item.artist);
-	const name = norm(item.release || item.title);
-	if (!artists.length || !name) return Promise.resolve(null);
-	const key = `2|${artists[0]}|${name}`;
+	const key = keyOf(item);
+	if (!key) return Promise.resolve(null);
 	let result = pending.get(key);
 	if (!result) {
 		result = readCache("covers", key).then(
@@ -101,6 +105,8 @@ function find(item, queue) {
 }
 
 export const searchCover = async (item) => (await find(item, waiting))?.url ?? "";
+// Nur was schon gemerkt ist, ohne neue Suche
+export const knownCover = async (item) => (await readCache("covers", keyOf(item)))?.url ?? "";
 export const searchGenre = async (item) => (await find(item, later))?.genre ?? "";
 
 export const archiveUrl = (cover, size = 250) => `https://coverartarchive.org/release/${cover}-${size}.jpg`;

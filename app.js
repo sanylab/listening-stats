@@ -1,6 +1,7 @@
-import { NEUTRAL, coverColors, drawCover, drawSound, paint, palette, shades, soundColors } from "./art.js?v=11";
-import { archiveUrl, dropWaiting, large, searchCover, searchGenre } from "./covers.js?v=11";
+import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=11";
+import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=11";
 import { clearCache, load, overview, playingNow } from "./data.js?v=11";
+import { discoveries, forgotten, movement, previousPeriod, search, sentences, streaks } from "./insights.js?v=11";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
@@ -90,7 +91,8 @@ function route() {
 	return {
 		names: names.slice(0, MAX_PEOPLE),
 		target: title ? { title, artist } : album ? { album, artist } : artist ? { artist } : null,
-		zeit: /^(4w|6m|jahr|\d{4})$/.test(zeit) ? zeit : "",
+		// period() rechnet Ungültiges zu "alles", das beginnt bei 0
+		zeit: /^(4w|6m|jahr|\d{4}|\d{4}-\d\d-\d\d\.\.\d{4}-\d\d-\d\d)$/.test(zeit) && period(zeit)[0] ? zeit : "",
 	};
 }
 
@@ -254,7 +256,7 @@ const daysAgo = (n) => {
 function view(names, zeit) {
 	const [from, to] = period(zeit);
 	const now = Math.floor(Date.now() / 1000);
-	const start = from || Math.min(now, ...names.map(oldest).filter(Boolean));
+	const start = Math.max(from, Math.min(now, ...names.map(oldest).filter(Boolean)));
 	const end = Math.min(now, to - 1);
 	const bucket = end - start <= 62 * 86400 ? day : month;
 	return { zeit, from, to, bucket, range: buckets(start, end, bucket) };
@@ -269,7 +271,7 @@ function person(name, hue, v) {
 function dial(name) {
 	const key = `uhr:${name.toLowerCase()}`;
 	let hours = [];
-	if (loaded.has(name.toLowerCase())) remember(key, JSON.stringify((hours = counts(name, 0, Infinity, month).hours)));
+	if (loaded.has(name.toLowerCase())) remember(key, JSON.stringify((hours = allTime(name).hours)));
 	else try {
 		hours = JSON.parse(stored(key)) ?? [];
 	} catch {}
@@ -286,7 +288,8 @@ function dial(name) {
 	return face;
 }
 
-// Die letzten 365 Tage, Tag für Tag (unabhängig vom gewählten Zeitraum)
+// Unabhängig vom gewählten Zeitraum: die ganze Historie und die letzten 365 Tage, beide Tag für Tag
+const allTime = (name) => counts(name, 0, Infinity, day);
 const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
 
 // --- Cover und Klangbilder ---------------------------------------------------
@@ -361,23 +364,39 @@ function cover(item, label, extra = "small") {
 
 // Fertig geladene große Bilder: beim Wechsel des Zeitraums blitzt das Klangbild so nicht noch einmal auf
 const photos = new Map();
+async function openPhoto(url) {
+	if (!photos.has(url)) {
+		const img = h("img", { crossOrigin: "anonymous" }); // vor src, sonst lassen sich die Farben nicht lesen
+		img.src = url;
+		await img.decode();
+		const c = h("canvas", { width: 48, height: 48 }).getContext("2d", { willReadFrequently: true });
+		c.drawImage(img, 0, 0, 48, 48);
+		photos.set(url, { img, colors: coverColors(c.getImageData(0, 0, 48, 48).data) });
+	}
+	return photos.get(url);
+}
 async function photo(item) {
-	const open = async (url) => {
-		if (!photos.has(url)) {
-			const img = h("img", { crossOrigin: "anonymous" }); // vor src, sonst lassen sich die Farben nicht lesen
-			img.src = url;
-			await img.decode();
-			const c = h("canvas", { width: 48, height: 48 }).getContext("2d", { willReadFrequently: true });
-			c.drawImage(img, 0, 0, 48, 48);
-			photos.set(url, { img, colors: coverColors(c.getImageData(0, 0, 48, 48).data) });
-		}
-		return photos.get(url);
-	};
+	if (!external || !item) return null;
 	try {
-		if (item.cover) return await open(archiveUrl(item.cover, 500));
+		if (item.cover) return await openPhoto(archiveUrl(item.cover, 500));
 	} catch {}
 	const url = await searchCover(item);
-	return url && open(large(url));
+	return url && openPhoto(large(url));
+}
+// Findet sich zum ersten Song kein Cover: das des nächsten, das ohne neue Suche bekannt ist. credit nennt dann, woher es stammt.
+async function firstPhoto([song, ...others], credit) {
+	const own = await photo(song).catch(() => null);
+	if (own || !external) return own;
+	for (const other of others) {
+		try {
+			const url = other.cover ? archiveUrl(other.cover, 500) : large(await knownCover(other));
+			if (!url) continue;
+			const found = await openPhoto(url);
+			credit.textContent = `Cover: ${other.title}`;
+			return found;
+		} catch {}
+	}
+	return null;
 }
 
 let leader; // das Bild, von dem die Seite gerade ihre Farben hat
@@ -387,8 +406,8 @@ const neutral = () => {
 };
 
 // Bild über die ganze Breite: sofort das Klangbild, das Cover ersetzt es, sobald es da ist.
-// tint = die Seite nimmt die Farben an, place siehe drawCover()
-function band(item, sound, tint, place) {
+// picture = Promise von photo(), tint = die Seite nimmt die Farben an, place siehe drawCover()
+function band(picture, sound, tint, place) {
 	let found;
 	const el = canvas("band", (c, width, height) =>
 		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawSound(c, sound, width, height, true));
@@ -396,7 +415,7 @@ function band(item, sound, tint, place) {
 		leader = el;
 		paint(soundColors(sound.colors));
 	}
-	if (external && item) photo(item).then((result) => {
+	picture?.then((result) => {
 		if (!result) return;
 		found = result;
 		el.draw();
@@ -405,9 +424,11 @@ function band(item, sound, tint, place) {
 	return el;
 }
 
-// Für Artists gibt es keine Fotos: das Cover ihres meistgehörten Songs steht für sie.
+// Für Artists gibt es keine Fotos: das Cover ihres meistgehörten Songs steht für sie. Lieber einer, bei dem sie
+// vorn stehen, sonst zeigen zwei, die viel zusammen machen, dasselbe Bild.
 const artistItem = (p, artist) => {
-	const song = p.topSongs.find((s) => s.artists.has(artist.key));
+	const songs = p.topSongs.filter((s) => s.artists.has(artist.key));
+	const song = songs.find((s) => splitArtists(s.artist)[0] === artist.key) ?? songs[0];
 	return { artist: artist.name, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "", upright: true };
 };
 const albumItem = (p, a) => ({
@@ -535,12 +556,18 @@ function frame(plot, range, top, mark, text, rows) {
 		table(rows));
 }
 
-// Streams pro Tag: letzte 30 Tage und letzte 12 Monate. max = gemeinsamer Maßstab mehrerer Personen.
-function dayCharts(id, series, others = [series]) {
-	return section(id, "Streams per day", [["Last 30 days", 30], ["Last 12 months", 365]].map(([label, n]) => {
-		const range = buckets(daysAgo(n - 1), Date.now() / 1000, day);
-		return [h("h3", { textContent: label }), chart(series, range, Math.max(1, ...others.flatMap((s) => range.map((b) => s[b] ?? 0))))];
-	}));
+// Streams pro Tag in den letzten n Tagen, frühestens ab dem ersten Stream der Person; ohne Streams kein Diagramm.
+// others = gemeinsamer Maßstab mehrerer Personen
+function dayChart(n, series, since, others = [series]) {
+	const days = buckets(daysAgo(n - 1), Date.now() / 1000, day);
+	return days.some((b) => series[b]) && chart(series, days.filter((b) => b >= day(since)), Math.max(1, ...others.flatMap((s) => days.map((b) => s[b] ?? 0))));
+}
+// Für Song-, Album- und Artist-Seiten; entry = im gewählten Zeitraum, last = letzter Stream überhaupt
+function dayCharts(series, since, others, entry, last) {
+	const charts = [["Last 30 days", 30], ["Last 12 months", 365]].filter(([, n]) => n < 31 || since < daysAgo(29))
+		.map(([label, n]) => [label, dayChart(n, series, since, others)]).filter(([, el]) => el);
+	return charts.length ? section("", "Streams per day", charts.map(([label, el]) => [h("h3", { textContent: label }), el]))
+		: last > entry.last && h("p", { className: "note", textContent: `Last streamed on ${date(last)}.` }); // sonst steht es schon in den Kennzahlen
 }
 
 // Kalender: ein Kästchen pro Tag, eine Spalte pro Woche (Montag oben), je kräftiger, desto mehr Streams.
@@ -548,8 +575,9 @@ function dayCharts(id, series, others = [series]) {
 function calendar(p, v) {
 	const year = /^(jahr|\d{4})$/.test(v.zeit);
 	const { series } = year ? counts(p.name, v.from, v.to, day) : lastYear(p.name);
-	const days = buckets(year ? v.from : daysAgo(364), Math.min(Date.now() / 1000, v.to - 1), day);
+	const days = buckets(Math.max(p.since, year ? v.from : daysAgo(364)), Math.min(Date.now() / 1000, v.to - 1), day);
 	const sorted = days.map((b) => series[b]).filter(Boolean).sort((a, b) => a - b);
+	if (!sorted.length) return null;
 	// Stufen nach Vierteln der gehörten Tage, sonst macht ein einzelner Rekordtag alle anderen blass
 	const steps = [...new Set([1, ...[0.25, 0.5, 0.75].map((q) => sorted[Math.floor(sorted.length * q)] ?? 1)])];
 	const square = (n) => h("i", { className: `level-${steps.filter((s) => n >= s).length}` });
@@ -570,7 +598,8 @@ function calendar(p, v) {
 			const cell = place(square(series[b] ?? 0), x, ((lead + i) % 7) + 2);
 			dayOf.set(cell, b);
 			// am rechten Rand wäre kein Platz für den Monatsnamen
-			return [b.endsWith("-01") && x < weeks - 1 && x !== half - 1 && place(h("span", { textContent: bucketName(b, { month: "short" }) }), x, 1), cell];
+			const first = b.endsWith("-01") || (!i && !days.slice(0, 22).some((d) => d.endsWith("-01"))); // sonst stünde vorn lange kein Monat
+			return [first && (x < weeks - 1 || weeks < 3) && x !== half - 1 && place(h("span", { textContent: bucketName(b, { month: "short" }) }), x, 1), cell];
 		}));
 	css(grid, { "--weeks": weeks, "--half": half });
 	const point = (e) => {
@@ -584,8 +613,8 @@ function calendar(p, v) {
 	grid.addEventListener("pointerleave", tipOff);
 
 	const legend = h("p", { className: "legend" }, "Streams per day",
-		[0, ...(sorted.length ? steps : [])].map((n) => h("span", {}, square(n), n ? `${num(n)}+` : "0")));
-	return section("calendar", `Calendar · ${year ? new Date(v.from * 1000).getFullYear() : "last 12 months"}`, grid, legend,
+		[0, ...steps].map((n) => h("span", {}, square(n), n ? `${num(n)}+` : "0")));
+	return section("calendar", `Calendar · ${year ? new Date(v.from * 1000).getFullYear() : p.since > daysAgo(364) ? `since ${date(p.since)}` : "last 12 months"}`, grid, legend,
 		table(() => days.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])])));
 }
 
@@ -597,39 +626,72 @@ const svg = (tag, attributes = {}, ...children) => {
 };
 const hourName = (hour) => `${String(hour % 24).padStart(2, "0")}:00`;
 
-// Hör-Uhr: Keile um die Mitte, je länger, desto mehr Streams in dieser Stunde. Die stärkste Stunde ist
-// kräftig, steht außen groß daran und in der Mitte. Farben kommen aus --bar und --accent der Umgebung.
+const PARTS = ["Night", "Morning", "Afternoon", "Evening"]; // je 6 Stunden, ab 0 Uhr
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+const label = (x, y, name, ...content) => svg("text", { x: x.toFixed(1), y: y.toFixed(1), class: name }, ...content);
+const polar = (r, angle) => [r * Math.sin(angle), -r * Math.cos(angle)]; // 0 = oben, im Uhrzeigersinn
+const point = (r, angle) => polar(r, angle).map((n) => n.toFixed(2)).join(" ");
+const arc = (r, from, to) => `M${point(r, from)}A${r} ${r} 0 0 1 ${point(r, to)}`;
+const circle = (r) => `M0 ${-r}A${r} ${r} 0 1 1 0 ${r}A${r} ${r} 0 1 1 0 ${-r}Z`;
+// radii von ringCurve(), der erste Wert steht in der Mitte seiner Stunde
+const ringPath = (radii) => `M${radii.map((r, k) => point(r, ((k + FINE / 2) / radii.length) * 2 * Math.PI)).join("L")}Z`;
+
+// Text, der im Abstand r am Kreis entlangläuft, seine Mitte liegt bei angle. Unten umgedreht, damit er lesbar bleibt
+let curves = 0;
+const curved = (content, r, angle, name) => {
+	const low = Math.cos(angle) < 0;
+	const [id, line, half] = [`curve-${curves++}`, low ? r + 5 : r - 5, 0.7];
+	const path = low ? `M${point(line, angle + half)}A${line} ${line} 0 0 0 ${point(line, angle - half)}` : arc(line, angle - half, angle + half);
+	return svg("g", {}, svg("path", { id, d: path }), svg("text", { class: `curved ${name}` }, svg("textPath", { href: `#${id}`, startOffset: "50%" }, content)));
+};
+
+// Hör-Uhr: fester Kreis, außen herum wächst der Ring mit den Streams jeder Stunde. Die stärkste gezeigte Stunde ist
+// hervorgehoben und steht in der Mitte. Der dünne Außenring füllt sich je Tageszeit nach ihrem Anteil am ganzen Tag.
+// Farben kommen aus --bar und --accent der Umgebung.
 // size = 24 (ganzer Tag, 0 Uhr oben) oder 12 (ab start = 0 oder 12). Alle Ansichten haben denselben Maßstab.
 function clock(hours, start = 0, size = 24) {
-	const max = Math.max(1, ...hours);
-	const peak = hours.indexOf(max);
-	const [inner, outer, label] = [30, 92, 105];
+	const [inner, length, numbers, rim] = [56, 72, 150, 177];
 	const step = (2 * Math.PI) / size;
-	const gap = 0.022;
-	const point = (r, a) => `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`;
-	const text = (content, x, y, name) => {
-		const el = svg("text", { x: x.toFixed(1), y: y.toFixed(1), class: name });
-		el.textContent = content;
-		return el;
-	};
-	const face = svg("svg", { viewBox: "-116 -116 232 232", role: "img", "aria-label": hours[peak] ? `Streams by time of day, most between ${hourName(peak)} and ${hourName(peak + 1)}` : "No streams" },
-		svg("circle", { r: outer }));
-	for (let i = 0; i < size; i++) {
+	const shown = hours.slice(start, start + size);
+	const max = Math.max(1, ...hours);
+	const best = Math.max(...shown);
+	const peak = shown.indexOf(best);
+	const radii = shown.map((n) => inner + (n / max) * length);
+	const curve = ringCurve(radii);
+	const parts = PARTS.map((name, i) => ({ name, share: sum(hours.slice(i * 6, i * 6 + 6)) / Math.max(1, sum(hours)) })).slice(start / 6, (start + size) / 6);
+	const most = Math.max(...parts.map((p) => p.share));
+
+	const face = svg("svg", {
+		viewBox: "-186 -186 372 372", role: "img",
+		"aria-label": best ? `Streams by time of day, most between ${hourName(start + peak)} and ${hourName(start + peak + 1)}. ${parts.map((p) => `${p.name} ${percent(p.share)}`).join(", ")}` : "No streams",
+	},
+	svg("path", { d: ringPath(curve) + circle(inner), class: "body" }),
+	...[0.2, 0.4, 0.6, 0.8].map((f) => svg("path", { d: ringPath(curve.map((r) => inner + (r - inner) * f)), class: "line" })),
+	svg("path", { d: ringPath(curve), class: "edge" }),
+	svg("circle", { r: inner }));
+	parts.forEach(({ name, share }, i) => {
+		const [from, to] = [i * 6 * step + 0.04, (i + 1) * 6 * step - 0.04];
+		const strongest = share > 0 && share === most;
+		face.append(svg("path", { d: arc(rim, from, to), class: "rim" }));
+		if (share) face.append(svg("path", { d: arc(rim, from, from + (to - from) * (share / most)), class: strongest ? "rim on best" : "rim on" }));
+		const middle = size === 24 ? (from + to) / 2 : ((i ? -1 : 1) * Math.PI) / 4; // genau seitlich wäre kein Platz
+		face.append(curved(percent(share), 191, middle, strongest ? "best" : ""), curved(name, 214, middle, strongest ? "name best" : "name"));
+	});
+	shown.forEach((n, i) => {
 		const at = start + i;
-		const best = at === peak && hours[at] > 0;
-		const [a, b] = [i * step + gap, (i + 1) * step - gap];
-		const wedge = (r, name) => svg("path", { d: `M${point(inner, a)}L${point(r, a)}A${r} ${r} 0 0 1 ${point(r, b)}L${point(inner, b)}A${inner} ${inner} 0 0 0 ${point(inner, a)}Z`, class: name });
-		const group = svg("g", { class: best ? "best" : "" }, wedge(inner + (outer - inner) * (hours[at] / max), "wedge"), wedge(outer, "hit"));
-		if (best) group.append(text(at, label * Math.sin(i * step + step / 2), -label * Math.cos(i * step + step / 2), "peak"));
-		// Die Ziffer steht am Beginn ihrer Stunde, neben der stärksten wäre sie im Weg
-		if (i % (size / 4) === 0 && !(best || (at + size - 1 - start) % size + start === peak)) face.append(text(size === 24 ? i : i || 12, label * Math.sin(i * step), -label * Math.cos(i * step), "mark"));
-		const show = (e) => showTip(`${hourName(at)}–${hourName(at + 1)}: ${streams(hours[at])}`, e.clientX, e.clientY - 8);
+		const middle = (i + 0.5) * step;
+		const [[x1, y1], [x2, y2]] = [polar(inner + 3, middle), polar(radii[i], middle)];
+		const group = svg("g", { class: n && i === peak ? "best" : "" }, radii[i] > inner + 4 ? svg("line", { x1, y1, x2, y2 }) : "",
+			label(...polar(numbers, middle), "hour", size === 24 ? i : i || 12),
+			svg("path", { d: `${arc(numbers + 14, i * step, (i + 1) * step)}L${point(inner, (i + 1) * step)}L${point(inner, i * step)}Z`, class: "hit" }));
+		const show = (e) => showTip(`${hourName(at)}–${hourName(at + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
 		group.addEventListener("pointermove", show);
 		group.addEventListener("pointerdown", show);
 		group.addEventListener("pointerleave", tipOff);
 		face.append(group);
-	}
-	if (hours[peak]) face.append(text(hourName(peak), 0, -4, "middle"), text("peak hour", 0, 11, "small"));
+	});
+	if (best) face.append(label(0, -5, "middle", hourName(start + peak)), label(0, 17, "", streams(best)));
 	return h("div", { className: "clock" }, face);
 }
 
@@ -640,7 +702,7 @@ function clocks(people) {
 		h("button", { textContent: text, title, onclick: () => draw(i, start, size) }));
 	const draw = (active, start, size) => {
 		buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === active));
-		body.replaceChildren(...people.map((p) => own(people, p, h("div", {}, people.length > 1 && h("h3", {}, who(p.name)), clock(p.hours, start, size)))));
+		body.replaceChildren(...people.map((p) => own(people, p, h("div", {}, people.length > 1 && h("h3", {}, who(p.name)), p.total ? clock(p.hours, start, size) : h("p", { textContent: "No streams." })))));
 	};
 	draw(0, 0, 24);
 	const box = section("clock", people.length > 1 ? "Listening clocks" : "Listening clock", body,
@@ -654,9 +716,10 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function weekdays(people) {
 	const share = (p, n) => n / Math.max(1, p.total);
 	const max = Math.max(...people.flatMap((p) => p.weekdays.map((n) => share(p, n)))) || 1;
-	return section("weekdays", "Weekdays", h("div", { className: "clocks" }, people.map((p) => own(people, p, h("div", {},
+	// auf dem Profil steht das neben der Uhr und braucht keinen eigenen Knopf in der Navigation
+	return section(people.length > 1 ? "weekdays" : "", "Weekdays", h("div", { className: "clocks" }, people.map((p) => own(people, p, h("div", {},
 		people.length > 1 && h("h3", {}, who(p.name)),
-		h("ol", { className: "weekdays" }, p.weekdays.map((n, i) => h("li", { className: n && n === Math.max(...p.weekdays) ? "best" : "" },
+		!p.total ? h("p", { textContent: "No streams." }) : h("ol", { className: "weekdays" }, p.weekdays.map((n, i) => h("li", { className: n && n === Math.max(...p.weekdays) ? "best" : "" },
 			h("span", { textContent: WEEKDAYS[i] }), h("span", {}, css(h("i"), { width: `${(share(p, n) / max) * 100}%` })),
 			h("b", { textContent: percent(share(p, n)) }), h("small", { textContent: num(n), title: streams(n) })))))))));
 }
@@ -680,27 +743,79 @@ const own = (people, p, el) => {
 	return css(el, { "--who": p.color });
 };
 
-const numbers = (items) => h("dl", { className: "numbers" }, items.filter(Boolean).map(([value, label]) =>
-	h("div", {}, h("dd", {}, value), h("dt", { textContent: label }))));
+// Veränderung zum vorherigen Zeitraum, null ohne vergleichbare Zahl
+const change = (now, before) => {
+	if (!before) return null;
+	const p = Math.round((now / before - 1) * 100);
+	return h("span", { className: p > 0 ? "change up" : "change", textContent: p > 0 ? `+${num(p)}%` : p < 0 ? `−${num(-p)}%` : "±0%" });
+};
+
+// Angaben als [Wert, Beschriftung, Veränderung]
+const numbers = (items) => h("dl", { className: "numbers" }, items.filter(Boolean).map(([value, label, changed]) =>
+	h("div", {}, h("dd", {}, value, changed), h("dt", { textContent: label }))));
 
 // Die große Zahl, daneben die übrigen Angaben; facts stehen in der dritten Spalte
-const figures = (total, items, ...facts) => h("div", { className: facts.length ? "figures" : "figures bare" },
-	h("p", { className: "total" }, h("b", { textContent: num(total) }), total === 1 ? "stream" : "streams"),
+const figures = ([total, ...changed], items, ...facts) => h("div", { className: facts.length ? "figures" : "figures bare" },
+	h("p", { className: "total" }, h("b", { textContent: num(total) }), total === 1 ? "stream" : "streams", changed),
 	numbers(items), facts.length > 0 && h("div", { className: "facts" }, facts));
 const played = (entry, all) => [time(entry), `streamed (${quality(entry.guessed, all)})`];
 
 const PERIODS = [["", "All time"], ["4w", "Last 4 weeks"], ["6m", "Last 6 months"], ["jahr", "This year"]];
 
+// "2026-03-01..2026-04-15" -> ["1 Mar", "15 Apr 2026"], bei einem einzelnen Tag nur er
+const ends = (zeit) => {
+	const [a, b] = zeit.split("..");
+	return a === b ? [bucketName(a)] : [bucketName(a, { day: "numeric", month: "short", year: a.slice(0, 4) === b.slice(0, 4) ? undefined : "numeric" }), bucketName(b)];
+};
+const isCustom = (zeit) => zeit.includes("..");
+const during = (zeit) => {
+	if (!isCustom(zeit)) return { "": " of all time", "4w": " of the last 4 weeks", "6m": " of the last 6 months", jahr: " of this year" }[zeit] ?? ` of ${zeit}`;
+	const [a, b] = ends(zeit);
+	return b ? ` from ${a} to ${b}` : ` on ${a}`;
+};
+// before = Ergebnis von previousPeriod()
+const versus = (zeit, before) => {
+	const year = new Date().getFullYear();
+	if (zeit === "4w") return "previous 4 weeks";
+	if (zeit === "6m") return "previous 6 months";
+	if (zeit === "jahr" || zeit === String(year)) return `same days in ${year - 1}`;
+	if (!isCustom(zeit)) return String(zeit - 1);
+	const days = Math.round((before[1] - before[0]) / 86400);
+	return days === 1 ? "the day before" : `the ${days} days before`;
+};
+
+// Fenster für einen eigenen Zeitraum
+function askPeriod(names, zeit, first, nav) {
+	const today = day(Date.now() / 1000);
+	const [from, to] = isCustom(zeit) ? zeit.split("..") : [day(daysAgo(29)), today];
+	const field = (name, value) => h("label", {}, name, h("input", { type: "date", required: true, min: first, max: today, value }));
+	const box = h("dialog", { ariaLabel: "Custom time range", onclose: () => box.remove() }, h("form", {
+		onsubmit: (e) => {
+			e.preventDefault();
+			const days = [...e.target.querySelectorAll("input")].map((input) => input.value).sort(); // vertauscht ist auch gemeint
+			box.close();
+			go(href(names, route().target, days.join("..")), true);
+		},
+	}, field("From", from < first ? first : from), field("To", to), h("div", {}, h("button", { className: "loud", textContent: "Show" }), h("button", { type: "button", textContent: "Cancel", onclick: () => box.close() }))));
+	nav.append(box);
+	box.showModal();
+}
+
 function periodPicker(names, zeit) {
 	const thisYear = new Date().getFullYear();
-	const first = new Date(Math.min(Date.now(), ...names.map(oldest).filter(Boolean).map((ts) => ts * 1000))).getFullYear();
+	const since = day(Math.min(Date.now() / 1000, ...names.map(oldest).filter(Boolean)));
+	const first = Number(since.slice(0, 4));
 	const years = [];
 	for (let y = thisYear - 1; y >= first; y--) years.push([String(y), String(y)]);
 	if (/^\d{4}$/.test(zeit) && !years.some(([id]) => id === zeit)) years.push([zeit, zeit]);
 	const select = h("select", {
 		ariaLabel: "Time range",
-		onchange: () => go(href(names, route().target, select.value), true),
-	}, [...PERIODS, ...years].map(([value, text]) => h("option", { value, textContent: text })));
+		onchange: () => {
+			if (select.value !== "custom") return go(href(names, route().target, select.value), true);
+			select.value = zeit; // falls das Fenster ohne Auswahl zugeht
+			askPeriod(names, zeit, since, select.parentNode);
+		},
+	}, [...PERIODS, ...years, ...(isCustom(zeit) ? [[zeit, ends(zeit).join(" – ")]] : []), ["custom", "Custom …"]].map(([value, text]) => h("option", { value, textContent: text })));
 	select.value = zeit;
 	return select;
 }
@@ -759,28 +874,45 @@ const wrap = (url, className, ...children) => (url ? navLink(url, { className },
 const titled = (title, sub) => h("span", { className: "name" }, h("strong", { textContent: title }), sub && h("small", { textContent: sub }));
 const amount = (item) => h("span", { className: "n" }, num(item.count), item.ms !== undefined && h("small", { textContent: mins(item) }));
 
+// Bewegung zum vorherigen Zeitraum, quiet = "new" ist hier nichts Besonderes
+const moved = ({ isNew, diff }, quiet) => {
+	const [text, spoken, name] = isNew ? ["new", "new in the list", quiet ? "" : "fresh"] : diff > 0 ? [`▲\u00a0${num(diff)}`, `up ${num(diff)}`, "up"]
+		: diff < 0 ? [`▼\u00a0${num(-diff)}`, `down ${num(-diff)}`, ""] : ["=", "same place as before", ""];
+	const el = h("small", { className: `move ${name}`, textContent: text, title: spoken, ariaLabel: spoken });
+	el.setAttribute("role", "img");
+	return el;
+};
+
 // Platz 1 groß, der Rest in gleichmäßigen Zeilen. Die Linie unter jeder Zeile zeigt den Anteil an Platz 1.
 // describe(item) -> {title, sub, url, image, extra}; extra steht anstelle der Streams (Gemeinsames im Vergleich)
-function top(items, describe) {
-	const place = (item) => item.count !== undefined && h("span", { className: "pos", textContent: rank(items, item.count) });
+// move = Ergebnis von movement() oder null
+function top(items, describe, move) {
+	const quiet = move && items.slice(0, 10).filter((item) => move(item).isNew).length > Math.min(10, items.length) / 2;
+	const place = (item) => item.count !== undefined && h("span", { className: "pos" }, num(rank(items, item.count)), move && moved(move(item), quiet));
 	const d = describe(items[0]);
 	const row = (item) => {
 		const d = describe(item);
 		return css(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? amount(item))),
 			item.count ? { "--share": `${(item.count / items[0].count) * 100}%` } : {});
 	};
-	return h("div", { className: "top" },
+	return h("div", { className: move ? "top moves" : "top" },
 		wrap(d.url, "first", cover(d.image, d.title, "big"), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
 			d.extra ?? h("span", { className: "plays" }, h("b", { textContent: num(items[0].count) }), ` ${items[0].count === 1 ? "stream" : "streams"}`, items[0].ms !== undefined && ` · ${mins(items[0])}`)),
 		items.length > 1 && list(items.slice(1), row, 9));
 }
-const ranking = (id, title, items, describe) => items.length > 0 && section(id, title, top(items, describe));
+const ranking = (id, title, items, describe, move) => items.length > 0 && section(id, title, top(items, describe, move));
+// Einfache Liste mit Überschrift und Anzahl
+const plain = (describe) => (item) => {
+	const d = describe(item);
+	return h("li", {}, navLink(d.url, { className: "row" }, cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? h("span", { className: "n", textContent: num(item.count) })));
+};
+const block = (title, items, describe) => items.length > 0 && h("div", {}, h("h3", { textContent: `${title} (${num(items.length)})` }), list(items, plain(describe)));
 
 const songText = (names) => (s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }), image: s });
-const trackRanking = (names, songs, id = "") => ranking(id, "Top tracks", songs, songText(names));
-const albumRanking = (p, names, albums, id = "") => ranking(id, "Top albums", albums, (a) => ({
+const trackRanking = (names, songs, id = "", move = null) => ranking(id, "Top tracks", songs, songText(names), move);
+const albumRanking = (p, names, albums, id = "", move = null) => ranking(id, "Top albums", albums, (a) => ({
 	title: a.title, sub: a.artist, url: href(names, { album: a.title, artist: a.artist }), image: albumItem(p, a),
-}));
+}), move);
 
 // Rangliste der Personen nach gehörter Zeit. entries[i] gehört zu people[i].
 function leaderboard(people, entries) {
@@ -826,14 +958,15 @@ const plays = (entry) => h("p", { className: "plays" }, h("b", { textContent: nu
 
 // --- Profil ------------------------------------------------------------------
 
-const DURING = { "": " of all time", "4w": " of the last 4 weeks", "6m": " of the last 6 months", jahr: " of this year" };
-
 // Der meistgehörte Song des Zeitraums, ohne Streams der Name
-function personHero(name, song, zeit, text, linked) {
+function personHero(name, songs, zeit, text, linked) {
+	const [song] = songs;
+	const credit = h("small", { className: "credit" });
 	if (!song) return hero(band(null, soundOf({}, name), true), [h("h1", {}, h("span", { className: "who" }, dial(name), name)), h("p", { className: "by", textContent: text })]);
-	return hero(band(song, soundOf(song, song.title), true), [
+	return hero(band(firstPhoto(songs.slice(0, 10), credit), soundOf(song, song.title), true), [
+		credit,
 		h("h1", { className: song.title.length > 30 ? "long" : "" },
-			h("small", {}, linked ? who(name) : h("span", { className: "who" }, dial(name), name), `’s most played song${DURING[zeit] ?? ` of ${zeit}`}`),
+			h("small", {}, linked ? who(name) : h("span", { className: "who" }, dial(name), name), `’s most played song${during(zeit)}`),
 			linked ? navLink(href([name], { title: song.title, artist: song.artist }), {}, song.title) : song.title),
 		h("p", { className: "by" }, linked ? artistLinks([name], song.artist) : song.artist,
 			song.release && h("span", { className: "muted" }, " · ", linked ? navLink(href([name], { album: song.release, artist: song.artist }), {}, song.release) : song.release)),
@@ -861,25 +994,57 @@ function nowPlaying(name) {
 	return box;
 }
 
+// Serien von Tagen mit Musik: ein Kästchen pro Tag
+function streakSection(series) {
+	const { longest, current } = streaks(series);
+	if (longest.days < 2) return null;
+	const running = current.days === longest.days;
+	const one = (label, { days, from, to }, className) => h("div", {}, h("dt", { textContent: label }),
+		h("dd", {}, num(days), h("span", { textContent: days === 1 ? " day" : " days" })), h("dd", { className: "muted", textContent: from === to ? bucketName(to) : `${bucketName(from)} – ${bucketName(to)}` }),
+		h("dd", { className: `cells ${className}`, ariaHidden: "true" }, Array.from({ length: days }, () => h("i"))));
+	return section("streaks", "Streaks", h("p", { className: "note", textContent: "Days in a row with at least one stream, all time." }),
+		h("dl", { className: "streaks" }, one(running ? "Longest streak, still going" : "Longest streak", longest, running ? "on" : ""),
+			current.days > 0 && !running && one("Current streak", current, "on")));
+}
+
 function profile(p, v) {
 	const hidden = excluded(p.name);
-	const year = lastYear(p.name);
 	const names = [p.name];
+	const all = allTime(p.name);
+	const quiet = all.last < daysAgo(29); // länger nichts gehört
+	const before = previousPeriod(v.zeit, p.since);
+	const then = before && counts(p.name, ...before, v.bucket);
+	const old = then?.total ? then : null;
+	const move = (kind) => old && movement(p, old, kind);
+	const versusOld = (value) => old && change(value(p), value(old));
+	const fresh = discoveries(all, p, v.from, p.since);
+	const lost = all.last < daysAgo(90) ? [] : forgotten(all); // sonst wären es einfach alle Lieblingssongs
+	const recentDays = v.bucket === month && p.since && dayChart(30, lastYear(p.name).series, p.since);
+	const artistText = (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, a) });
+	const days = (Math.min(Date.now() / 1000, v.to) - Math.max(v.from, p.since)) / 86400;
 	const content = [
-		p.total > 0 && h("section", { id: "numbers", tabIndex: -1, ariaLabel: "Numbers" }, figures(p.total, [
-			played(p, p.total),
-			[num(p.topSongs.length), "tracks"],
-			[num(p.topArtists.length), "artists"],
-			[num(p.topAlbums.length), "albums"],
-		], nowPlaying(p.name), h("p", { className: "muted", textContent: `Streaming since ${date(p.since)}` }))),
-		trackRanking(names, p.topSongs, "tracks"),
-		ranking("artists", "Top artists", p.topArtists, (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, a) })),
-		albumRanking(p, names, p.topAlbums, "albums"),
+		p.total > 0 && h("section", { id: "numbers", tabIndex: -1, ariaLabel: "Numbers" }, figures(
+			[p.total, old && h("span", { className: "versus" }, versusOld((d) => d.total), ` vs. ${versus(v.zeit, before)}`)], [
+				[...played(p, p.total), versusOld((d) => d.ms)],
+				[num(p.topSongs.length), "tracks", versusOld((d) => d.topSongs.length)],
+				[num(p.topArtists.length), "artists", versusOld((d) => d.topArtists.length)],
+				[num(p.topAlbums.length), "albums", versusOld((d) => d.topAlbums.length)],
+			], nowPlaying(p.name), sentences(p, days).map((text) => h("p", { textContent: `${text}.` })),
+			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`))),
+		trackRanking(names, p.topSongs, "tracks", move("songs")),
+		ranking("artists", "Top artists", p.topArtists, artistText, move("artists")),
+		albumRanking(p, names, p.topAlbums, "albums", move("albums")),
 		genres(p),
-		// Bei kurzen Zeiträumen zeigen schon die Tages-Diagramme alles
-		p.total > 0 && v.bucket === month && section("months", "Streams per month", chart(p.series, v.range)),
-		p.since && dayCharts("days", year.series),
+		fresh.songs.length + fresh.artists.length > 0 && section("discoveries", "New discoveries", h("p", { className: "note", textContent: "Streamed for the first time ever in this time range." }),
+			h("div", { className: "pair" }, block("Tracks", fresh.songs, songText(names)), block("Artists", fresh.artists, artistText))),
+		lost.length > 0 && section("forgotten", "Forgotten favorites", h("p", { className: "note", textContent: "Played at least 10 times, but not in the last 90 days." }),
+			// aus der ganzen Historie, deshalb Links ohne Zeitraum
+			list(lost, plain((s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }, ""), image: s,
+				extra: h("span", { className: "n" }, num(s.count), h("small", { textContent: `last ${date(s.last)}` })) })))),
+		p.total > 0 && (v.bucket === month ? section("months", "Streams per month", chart(p.series, v.range)) : section("days", "Streams per day", chart(p.series, v.range))),
+		recentDays && section("days", "Streams per day · last 30 days", recentDays),
 		p.since && calendar(p, v),
+		streakSection(all.series),
 		p.total > 0 && h("div", { className: "pair" }, clocks([p]), weekdays([p])),
 		p.since && recentStreams(p.name),
 		hidden.length > 0 && h("p", { className: "note" }, "Not counted (this browser only): ",
@@ -889,7 +1054,7 @@ function profile(p, v) {
 			}))),
 	];
 	return [
-		personHero(p.name, p.topSongs[0], v.zeit, p.since ? `No streams in this time range. Streaming since ${date(p.since)}.` : "No streams yet.", true),
+		personHero(p.name, p.topSongs, v.zeit, all.total ? `No streams in this time range. Last streamed on ${date(all.last)}.` : "No streams yet.", true),
 		bar([p], v.zeit, content),
 		content,
 	];
@@ -910,8 +1075,8 @@ async function preview(name, total) {
 	const range = Object.keys(perYear).sort();
 	while (range.length && !perYear[range[0]]) range.shift();
 	return [
-		personHero(name, p.topSongs[0], "", "Preview"),
-		h("section", {}, figures(total, [
+		personHero(name, p.topSongs, "", "Preview"),
+		h("section", {}, figures([total], [
 			songs && [num(songs.total_recording_count), "tracks"],
 			artists && [num(artists.total_artist_count), "artists"],
 		], h("p", { textContent: "Exact numbers, minutes and all charts appear as soon as everything is loaded." }),
@@ -933,7 +1098,7 @@ function songPage(people, song, names, v) {
 	const image = { artist, release: known?.release ?? "", title, cover: known?.cover ?? "" };
 
 	return [
-		hero(band(image, soundOf(image, title), true), [headline(title),
+		hero(band(photo(image), soundOf(image, title), true), [headline(title),
 			h("p", { className: "by" }, artistLinks(names, artist),
 				image.release && h("span", { className: "muted" }, " · ", navLink(href(names, { album: image.release, artist }), {}, image.release)))]),
 		bar(people, v.zeit, [], true),
@@ -942,14 +1107,14 @@ function songPage(people, song, names, v) {
 			const hit = hits[i];
 			const hidden = excluded(p.name);
 			return part(people, p, v, hit, () => [
-				figures(hit.count, [
+				figures([hit.count], [
 					played(hit, hit.count),
 					[duration(hit.length), "track length"],
 					[`#${num(hit.rank)}`, "among tracks"],
 					[date(hit.first), "first streamed"],
 					[date(hit.last), "last streamed"],
 				]),
-				dayCharts("", recent[i], recent),
+				dayCharts(recent[i], p.since, recent, hit, findSong(allTime(p.name), song.title, song.artist).last),
 				h("button", {
 					className: "plain",
 					textContent: people.length > 1 ? `Don't count for ${p.name}` : "Don't count this track",
@@ -980,7 +1145,7 @@ function albumPage(people, target, names, v) {
 	const image = albumItem(owner, known ?? { artist, title, cover: "" });
 
 	return [
-		hero(band(image, { ...soundOf(image, title), tracks: null }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
+		hero(band(photo(image), { ...soundOf(image, title), tracks: null }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, hits),
 		people.map((p, i) => {
@@ -988,7 +1153,7 @@ function albumPage(people, target, names, v) {
 			return part(people, p, v, hit, () => {
 				const songs = count(albumRows(rowsIn(p.name, v.from, v.to), hit), excluded(p.name)).topSongs;
 				return [
-					figures(hit.count, [
+					figures([hit.count], [
 						played(hit, hit.count),
 						[num(songs.length), "tracks"],
 						[`#${num(hit.rank)}`, "among albums"],
@@ -996,7 +1161,7 @@ function albumPage(people, target, names, v) {
 						[date(hit.last), "last streamed"],
 					]),
 					trackRanking(names, songs),
-					dayCharts("", recent[i], recent),
+					dayCharts(recent[i], p.since, recent, hit, findAlbum(allTime(p.name), target.album, target.artist).last),
 				];
 			});
 		}),
@@ -1016,13 +1181,13 @@ function artistPage(people, target, names, v) {
 	const image = owner < 0 ? { artist: name, release: "", title: "", cover: "", upright: true } : artistItem(people[owner], entries[owner]);
 
 	return [
-		hero(band(image, { ...soundOf(image, name), upright: false }, true), [headline(name, "Artist")]),
+		hero(band(photo(image), { ...soundOf(image, name), upright: false }, true), [headline(name, "Artist")]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, entries),
 		people.map((p, i) => {
 			const entry = entries[i];
 			return part(people, p, v, entry, () => [
-				figures(entry.count, [
+				figures([entry.count], [
 					played(entry, entry.count),
 					[`#${num(rank(p.topArtists, entry.count))}`, "among artists"],
 					[date(entry.first), "first streamed"],
@@ -1030,7 +1195,7 @@ function artistPage(people, target, names, v) {
 				]),
 				trackRanking(names, p.topSongs.filter((s) => s.artists.has(key))),
 				albumRanking(p, names, p.topAlbums.filter((a) => a.artists.has(key))),
-				dayCharts("", recent[i], recent),
+				dayCharts(recent[i], p.since, recent, entry, allTime(p.name).artists.get(key).last),
 			]);
 		}),
 		people.length < 2 && friendsHint(),
@@ -1044,7 +1209,7 @@ function peopleBand(people) {
 	const n = people.length;
 	const root = getComputedStyle(document.documentElement);
 	return css(h("div", { className: "band-row" }, people.map((p, i) =>
-		band(p.topSongs?.[0], { name: p.name, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, false, n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
+		band(photo(p.topSongs?.[0]), { name: p.name, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, false, n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
 	{ "--columns": n > 4 ? Math.ceil(n / 2) : n, "--narrow": n > 3 ? 2 : 1 });
 }
 
@@ -1077,10 +1242,6 @@ function compare(people, names, v) {
 				css(h("span", {}, h("i"), h("b", { textContent: num(n) }), ` ${people[i].name}`), { "--who": people[i].color, "--part": `${(n / max) * 100}%` }))),
 		});
 	};
-	const plain = (describe) => (item) => {
-		const d = describe(item);
-		return h("li", {}, navLink(d.url, { className: "row" }, cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? h("span", { className: "n", textContent: num(item.count) })));
-	};
 	// ein gemeinsamer Artist kommt ohne Schlüssel: der erste Name ist er selbst
 	const artistText = (p) => (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, { name: a.name, key: a.key ?? splitArtists(a.name)[0] }) });
 	const songLine = (s) => {
@@ -1088,7 +1249,6 @@ function compare(people, names, v) {
 		return { ...songText(names)(s), sub: `${s.artist} · first: ${people[first].name}, ${date(s.firsts[first])}` };
 	};
 	const albumText = (a) => ({ title: a.title, sub: a.artist, url: href(names, { album: a.title, artist: a.artist }), image: albumItem(people[0], a) });
-	const block = (title, items, describe) => items.length > 0 && h("div", {}, h("h3", { textContent: `${title} (${num(items.length)})` }), list(items, plain(describe)));
 
 	const only = (p) => {
 		const others = people.filter((o) => o !== p);
@@ -1104,7 +1264,7 @@ function compare(people, names, v) {
 			match(people, overlap(artists, people.map((p) => p.topArtists)), "artists"),
 			match(people, overlap(songs, people.map((p) => p.topSongs)), "tracks")),
 		h("p", { className: "note", textContent: "Each bar is everything one person played. Where the bars overlap, those streams go to the same artists or tracks. At 100% everyone plays the same things equally often." })),
-		section(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", lineChart(people, v.range)),
+		people.some((p) => p.total) && section(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", lineChart(people, v.range)),
 		clocks(people),
 		weekdays(people),
 		section("in-common", "In common",
@@ -1184,6 +1344,79 @@ function start() {
 	];
 }
 
+// --- Suche -------------------------------------------------------------------
+
+// Über alles Geladene, unabhängig vom Zeitraum. Songs, Artists und Alben mehrerer Personen erscheinen nur einmal.
+function lookup(query) {
+	const names = route().names.filter((n) => loaded.has(n.toLowerCase()));
+	const found = new Map();
+	for (const { kind, entry } of names.flatMap((name) => search(allTime(name), query))) {
+		const key = `${kind}|${entry.key}|${kind === "artist" ? "" : splitArtists(entry.artist)[0]}`;
+		if (!(found.get(key)?.entry.count >= entry.count)) found.set(key, { kind, entry });
+	}
+	const of = (kind) => [...found.values()].filter((f) => f.kind === kind).map((f) => f.entry);
+	return search({ topArtists: of("artist"), topSongs: of("song"), topAlbums: of("album") }, query).map(({ kind, entry }) => ({
+		kind, title: entry.title ?? entry.name, sub: entry.artist,
+		url: href(names, kind === "artist" ? { artist: entry.name } : kind === "song" ? { title: entry.title, artist: entry.artist } : { album: entry.title, artist: entry.artist }, ""),
+	}));
+}
+
+const finder = document.querySelector("#search input");
+const results = document.getElementById("results");
+let hits = []; // {url, el}
+let marked = -1;
+function mark(i) {
+	marked = i;
+	hits.forEach(({ el }, j) => el.setAttribute("aria-selected", i === j));
+	if (i < 0) finder.removeAttribute("aria-activedescendant");
+	else {
+		finder.setAttribute("aria-activedescendant", hits[i].el.id);
+		hits[i].el.scrollIntoView({ block: "nearest" });
+	}
+}
+function closeResults() {
+	results.hidden = true;
+	finder.setAttribute("aria-expanded", "false");
+	mark(-1);
+}
+function pick(i) {
+	const { url } = hits[i];
+	finder.value = "";
+	closeResults();
+	finder.blur();
+	go(url);
+}
+function openResults() {
+	if (!finder.value.trim()) return closeResults();
+	hits = lookup(finder.value).map((hit, i) => {
+		const el = h("li", { id: `hit-${i}`, role: "option", onclick: () => pick(i) }, titled(hit.title, hit.sub), h("small", { textContent: hit.kind === "song" ? "track" : hit.kind }));
+		return { url: hit.url, el };
+	});
+	results.replaceChildren(...(hits.length ? hits.map(({ el }) => el) : [h("li", { role: "option", ariaDisabled: "true", className: "muted", textContent: "Nothing found" })]));
+	results.hidden = false;
+	finder.setAttribute("aria-expanded", "true");
+	mark(-1);
+}
+finder.addEventListener("input", openResults);
+finder.addEventListener("focus", openResults);
+finder.addEventListener("blur", closeResults);
+results.addEventListener("pointerdown", (e) => e.preventDefault()); // sonst schließt das Feld die Liste vor dem Klick
+finder.addEventListener("keydown", (e) => {
+	if (e.isComposing) return;
+	const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+	if (step) {
+		e.preventDefault();
+		if (results.hidden) openResults();
+		else if (hits.length) mark(marked < 0 && step < 0 ? hits.length - 1 : (marked + step + hits.length) % hits.length);
+	} else if (e.key === "Enter" && !results.hidden && hits.length) {
+		e.preventDefault();
+		pick(Math.max(0, marked));
+	} else if (e.key === "Escape" && !results.hidden) {
+		e.preventDefault(); // erst die Liste zu, beim zweiten Mal leert der Browser das Feld
+		closeResults();
+	}
+});
+
 // --- Ablauf ------------------------------------------------------------------
 
 const main = document.getElementById("main");
@@ -1209,6 +1442,7 @@ async function show(full = false) {
 	document.getElementById("reload").hidden = !names.length;
 	document.getElementById("covers").textContent = external ? "Turn off covers and genres" : "Load covers and genres";
 	document.getElementById("add").hidePopover?.();
+	finder.parentNode.hidden = !names.some((n) => loaded.has(n.toLowerCase()));
 	const subject = target ? `${target.title ?? target.album ?? target.artist} · ` : "";
 	document.title = names.length ? `${subject}${names.join(" & ")} – Listening stats` : "Listening stats";
 
@@ -1266,6 +1500,7 @@ async function show(full = false) {
 	else if (target) page = artistPage(people, target, found, v);
 	else page = people.length > 1 ? compare(people, found, v) : profile(people[0], v);
 	chips(names, target); // jetzt ist die Uhr jeder Person bekannt
+	finder.parentNode.hidden = !people.length;
 	main.replaceChildren(...[
 		errors.map(([name, message]) => h("p", { className: "error", textContent: `${name}: ${message}` })),
 		offline.map((p) => h("p", { className: "error", textContent: `${p.name}: showing saved data. ${p.offline}` })),

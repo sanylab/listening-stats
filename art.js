@@ -270,3 +270,26 @@ export function drawSound(c, { name, colors, upright, tracks }, width, height, b
 		y += part + gap;
 	});
 }
+
+// --- Kurve einer Uhr ---------------------------------------------------------
+
+export const FINE = 16; // Punkte je Wert
+// Geschlossene Kurve durch alle Werte: trifft jeden genau und schwingt nie darüber hinaus. Halb fließend (monotone Kurve
+// nach Fritsch und Carlson, Spitzen und Täler sind runde Kuppen), halb mit flachem Stück um jeden Wert.
+export function ringCurve(values) {
+	const n = values.length;
+	const slopes = values.map((v, i) => {
+		const a = v - values[(i + n - 1) % n];
+		const b = values[(i + 1) % n] - v;
+		return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+	});
+	return Array.from({ length: n * FINE }, (_, k) => {
+		const i = Math.floor(k / FINE);
+		const j = (i + 1) % n;
+		const t = (k % FINE) / FINE;
+		const u = Math.min(1, Math.max(0, (t - 0.12) / 0.76));
+		const flowing = (2 * t ** 3 - 3 * t ** 2 + 1) * values[i] + (t ** 3 - 2 * t ** 2 + t) * slopes[i] + (3 * t ** 2 - 2 * t ** 3) * values[j] + (t ** 3 - t ** 2) * slopes[j];
+		const flat = values[i] + (values[j] - values[i]) * u ** 3 * (u * (6 * u - 15) + 10);
+		return (flowing + flat) / 2;
+	});
+}
