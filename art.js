@@ -78,8 +78,18 @@ export function theme({ field, accent, bar = field }) {
 		"--high": tone(bar.hue, strong, 0.5),
 	};
 }
-export function paint(colors) {
-	for (const [name, color] of Object.entries(theme(colors))) document.documentElement.style.setProperty(name, css(color));
+// Zwei Personen: der Hintergrund ist links die eine und rechts die andere Farbe, alles darauf liegt dazwischen.
+// Hervorgehobenes bleibt neutral, dort haben die Personen ihre eigenen Farben.
+export function both(left, right) {
+	const [a, b] = [theme(left), theme(right)];
+	const between = ["--page", "--card", "--line", "--muted", "--ink"].map((name) => [name, a[name].map((v, i) => (v + b[name][i]) / 2)]);
+	return { ...theme(NEUTRAL), ...Object.fromEntries(between) };
+}
+export function paint(colors, right) {
+	const { style } = document.documentElement;
+	for (const [name, color] of Object.entries(right ? both(colors, right) : theme(colors))) style.setProperty(name, css(color));
+	const [from, to] = [colors, right ?? colors].map((c) => css(theme(c)["--page"]));
+	style.setProperty("--ground", right ? `linear-gradient(90deg, ${from} 42%, ${to} 58%)` : from);
 }
 
 // Farben ohne Cover hängen am Album: Songs vom selben Album gehören sichtbar zusammen.

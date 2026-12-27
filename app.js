@@ -1,14 +1,14 @@
-import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors } from "./art.js?v=14";
-import { RIM, clash, playInView } from "./clash.js?v=14";
-import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=14";
-import { clearCache, load, overview, playingNow } from "./data.js?v=14";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=14";
-import { recapData, recapDialog } from "./recap.js?v=14";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=14";
+import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors } from "./art.js?v=15";
+import { RIM, clash, playInView } from "./clash.js?v=15";
+import { archiveUrl, dropWaiting, knownCover, large, largeArchive, searchCover, searchGenre } from "./covers.js?v=15";
+import { clearCache, load, overview, playingNow } from "./data.js?v=15";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=15";
+import { recapData, recapDialog } from "./recap.js?v=15";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=15";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=14";
+} from "./stats.js?v=15";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -377,12 +377,12 @@ const river = (songs, range = shownRange) => {
 const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
 const valuesIn = (item, range) => valuesOf(typeof item.series === "function" ? item.series() : item.series, range);
 const pageColors = () => ["--page", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
-function repaint(colors) {
-	paint(colors);
+function repaint(colors, right) {
+	paint(colors, right);
 	document.querySelectorAll(".cover canvas:not(.trace)").forEach((el) => el.draw());
 }
 
-// Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist
+// Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
 	box.setAttribute("aria-hidden", "true");
@@ -394,20 +394,24 @@ function cover(item, label, extra = "small") {
 		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
 		box.append(canvas("", (c, width, height) => drawSleeve(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
-	const image = (src, onerror) => h("img", { alt: "", onerror, onload: (e) => {
+	// nimmt das erste Bild, das lädt; ein kleines ersetzt nie ein scharfes
+	const image = ([src, ...others], none) => src ? h("img", { alt: "", onerror: () => image(others, none), onload: (e) => {
+		if (box.querySelector("img")?.naturalWidth > e.target.naturalWidth) return;
 		box.replaceChildren(e.target);
-		if (big) box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height)));
-	}, src });
+		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height)));
+	}, src }) : none();
 	const search = async () => {
 		const url = external && await searchCover(item); // inzwischen vielleicht abgeschaltet
-		if (url && external) image(url, sleeve);
-		else sleeve();
+		if (url && external) image([url], sleeve);
+		else return sleeve();
+		if (big) image(large(url), () => {});
 	};
 	jobs.set(box, () => {
 		if (!external || item.invented) return sleeve();
 		setTimeout(sleeve, 400); // dauert die Suche, ist das Feld so lange nicht leer
-		if (item.cover) image(archiveUrl(item.cover), search);
-		else search();
+		if (!item.cover) return search();
+		image([archiveUrl(item.cover)], search);
+		if (big) image(largeArchive(item.cover), () => {});
 	});
 	visible.observe(box);
 	return box;
@@ -426,28 +430,57 @@ async function openPhoto(url) {
 	}
 	return photos.get(url);
 }
-async function photo(item) {
-	if (!external || !item) return null;
-	try {
-		if (item.cover) return await openPhoto(archiveUrl(item.cover, 500));
+async function firstOpen(urls) {
+	for (const url of urls) try {
+		return await openPhoto(url);
 	} catch {}
-	const url = external && await searchCover(item);
-	return url && openPhoto(large(url));
-}
-// Findet sich zum ersten Song kein Cover: das des nächsten, das ohne neue Suche bekannt ist. credit nennt dann, woher es stammt.
-async function firstPhoto([song, ...others], credit) {
-	const own = await photo(song).catch(() => null);
-	if (own || !external) return own;
-	for (const other of others) {
-		try {
-			const url = other.cover ? archiveUrl(other.cover, 500) : large(await knownCover(other));
-			if (!url) continue;
-			const found = await openPhoto(url);
-			credit.textContent = `Cover: ${other.title}`;
-			return found;
-		} catch {}
-	}
 	return null;
+}
+// Liefert erst das kleine Bild (oft schon geladen), dann das scharfe. So stehen Bild und Seitenfarben schnell.
+async function* sharpen(small, large) {
+	const sharp = firstOpen(large);
+	const first = await Promise.race([firstOpen([small]), sharp]) ?? await sharp;
+	if (!first) return;
+	yield first;
+	const best = await sharp;
+	if (best && best !== first) yield { ...best, colors: first.colors };
+}
+// find = searchCover oder knownCover (nur, was schon gemerkt ist)
+async function* photo(item, find = searchCover) {
+	if (!external || !item) return;
+	let found;
+	if (item.cover) for await (found of sharpen(archiveUrl(item.cover), largeArchive(item.cover))) yield found;
+	const url = !found && external && await find(item);
+	if (url) yield* sharpen(url, large(url));
+}
+// Das Cover des ersten Songs. Muss es erst gesucht werden oder gibt es keins, steht sofort das des nächsten da, das schon bekannt
+// ist, und die Seite nimmt dessen Farben an. credit nennt dann, woher es stammt.
+async function* firstPhoto([song, ...others], credit) {
+	if (!external || !song) return;
+	let found;
+	const next = async function* () {
+		for (const other of others) {
+			for await (found of photo(other, knownCover)) {
+				credit.textContent = `Cover: ${other.title}`;
+				yield found;
+			}
+			if (found) return;
+		}
+	};
+	if (!song.cover && !(await knownCover(song))) {
+		let ready;
+		searchCover(song).then((url) => (ready = url));
+		for await (const other of next()) {
+			if (ready) break; // das eigene ist gleich da
+			yield other;
+		}
+	}
+	for await (const own of photo(song)) {
+		found = own;
+		credit.textContent = "";
+		yield own;
+	}
+	if (!found) yield* next();
 }
 
 let leader; // das Bild, von dem die Seite gerade ihre Farben hat
@@ -457,21 +490,20 @@ const neutral = () => {
 };
 
 // Bild über die ganze Breite: sofort der Fluss, das Cover ersetzt ihn, sobald es da ist.
-// picture = Promise von photo(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an, place siehe drawCover()
+// picture = photo() oder firstPhoto(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an (oder eine Funktion, die sie bekommt), place siehe drawCover()
 function band(picture, look, tint, place) {
 	let found;
 	const el = canvas("band", (c, width, height) =>
 		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawRiver(c, look, width, height));
-	if (tint) {
-		leader = el;
-		repaint(tileColors(look.colors));
-	}
-	picture?.then((result) => {
-		if (!result) return;
-		found = result;
-		el.draw();
-		if (leader === el) repaint(found.colors);
-	}).catch((err) => console.warn("No cover:", err.message));
+	const use = typeof tint === "function" ? tint : (colors) => leader === el && repaint(colors);
+	if (tint === true) leader = el;
+	if (tint) use(tileColors(look.colors));
+	(async () => {
+		for await (found of picture ?? []) {
+			el.draw();
+			if (tint) use(found.colors);
+		}
+	})().catch((err) => console.warn("No cover:", err.message));
 	return el;
 }
 
@@ -1069,9 +1101,10 @@ function top(items, describe, move) {
 	const quiet = move && items.slice(0, 10).filter((item) => move(item).isNew).length > Math.min(10, items.length) / 2;
 	const place = (item) => item.count !== undefined && h("span", { className: "pos" }, num(rank(items, item.count)), move && moved(move(item), quiet));
 	const d = describe(items[0]);
-	const row = (item) => {
+	const row = (item, i) => {
 		const d = describe(item);
-		return css(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? amount(item))),
+		return css(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title, i < 9 ? "traced" : "small"), // Verlauf bis Platz 10
+			titled(d.title, d.sub), d.extra ?? amount(item))),
 			item.count ? { "--share": `${(item.count / items[0].count) * 100}%` } : {});
 	};
 	return h("div", { className: move ? "top moves" : "top" },
@@ -1207,7 +1240,14 @@ function openRecap(name) {
 			const days = buckets(new Date(`${range[0]}T12:00`) / 1000, new Date(`${range.at(-1)}T12:00`) / 1000, m ? day : month);
 			return { ...recapData(data, data.series), river: river(data.topSongs, days) };
 		},
-		imageFor: ({ songs: [song] }) => photo(song),
+		imageFor: async ({ songs }) => {
+			for (const song of songs) {
+				let found;
+				for await (found of photo(song)); // das letzte ist das schärfste
+				if (found) return found;
+			}
+			return null;
+		},
 	});
 }
 
@@ -1435,12 +1475,18 @@ function artistPage(people, target, names, v) {
 
 // --- Vergleich ---------------------------------------------------------------
 
-// Ein Bild je Person nebeneinander, bei vielen in zwei Reihen
+// Ein Bild je Person nebeneinander, bei vielen in zwei Reihen. Bei zweien geht ihre Farbe darunter als Hintergrund weiter.
 function peopleBand(people) {
 	const n = people.length;
 	const root = getComputedStyle(document.documentElement);
+	const me = leader = {};
+	const halves = [];
+	const half = (i) => (colors) => {
+		halves[i] = colors;
+		if (leader === me && halves[0] && halves[1]) repaint(...halves);
+	};
 	return css(h("div", { className: "band-row" }, people.map((p, i) =>
-		band(photo(p.topSongs?.[0]), { ...river(p.topSongs ?? []), colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, false, n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
+		band(firstPhoto((p.topSongs ?? []).slice(0, 10), {}), { ...river(p.topSongs ?? []), colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, n === 2 && half(i), n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
 	{ "--columns": n > 4 ? Math.ceil(n / 2) : n, "--narrow": n > 3 ? 2 : 1 });
 }
 

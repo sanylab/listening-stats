@@ -1,8 +1,8 @@
 // Cover: zuerst aus dem Cover Art Archive (Angabe von ListenBrainz), sonst über die iTunes-Suche
 // (kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Dieselbe Suche liefert das Genre.
 
-import { readCache, writeCache } from "./data.js?v=14";
-import { norm, splitArtists } from "./stats.js?v=14";
+import { readCache, writeCache } from "./data.js?v=15";
+import { norm, splitArtists } from "./stats.js?v=15";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -110,5 +110,6 @@ export const knownCover = async (item) => (await readCache("covers", keyOf(item)
 export const searchGenre = async (item) => (await find(item, later))?.genre ?? "";
 
 export const archiveUrl = (cover, size = 250) => `https://coverartarchive.org/release/${cover}-${size}.jpg`;
-// Dasselbe Bild in groß, nur für den Kopf der Seite (rund 160 KB)
-export const large = (url) => url.replace("300x300bb", "600x600bb");
+// Dieselben Bilder scharf für große Flächen (rund 200 KB). Fehlt die größte Fassung, folgt die nächste.
+export const largeArchive = (cover) => [archiveUrl(cover, 1200), archiveUrl(cover, 500)];
+export const large = (url) => [url.replace("300x300bb", "1200x1200bb")];

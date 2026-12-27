@@ -22,10 +22,10 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--page); scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhone quer: Schrift nicht aufblasen */
+html { background: var(--ground, var(--page)); scroll-padding-top: 80px; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* iPhone quer: Schrift nicht aufblasen */
 [hidden] { display: none !important; }
 /* Schrift des Geräts. Nur die Stärken 400 und 600: 500 gibt es nicht überall (bei Windows wird sie dünn) */
-body { margin: 0; background: var(--page); color: var(--ink); font: 400 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; color: var(--ink); font: 400 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 h1, h2, h3, .by, .plays, .total, .facts, .match, .board, .start input, .example strong { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 h1, h2, h3, p, dl, dd, ol { margin: 0; padding: 0; }
 ol { list-style: none; }
@@ -125,7 +125,7 @@ dialog form div { grid-column: 1 / -1; display: flex; gap: 10px; }
 .tops > span { max-width: 100%; padding-left: 14px; border-left: 3px solid var(--who); line-height: 1.35; overflow-wrap: anywhere; }
 
 /* Klebende Leiste */
-nav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0 16px; padding: 6px var(--edge); border-block: 1px solid var(--line); background: var(--page); }
+nav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 0 16px; padding: 6px var(--edge); border-block: 1px solid var(--line); background: var(--ground, var(--page)); }
 nav .people { display: flex; align-items: center; gap: 16px; }
 .people.many .who span { display: none; }
 .people.many { gap: 2px; }
@@ -176,9 +176,9 @@ dt { color: var(--muted); }
 .now:empty { display: none; }
 
 /* Cover oder Ersatz aus dem Hörverlauf */
-.cover { display: block; flex: none; overflow: hidden; width: 56px; aspect-ratio: 1; border-radius: 4px; background: var(--card); }
+.cover { position: relative; display: block; flex: none; overflow: hidden; width: 56px; aspect-ratio: 1; border-radius: 4px; background: var(--card); }
 .cover > * { width: 100%; height: 100%; object-fit: cover; }
-.cover.big { position: relative; width: 100%; }
+.cover.big { width: 100%; }
 .cover .trace { position: absolute; inset: 0; }
 
 /* Bestenlisten: Platz 1 groß und beim Scrollen langer Listen immer zu sehen */
