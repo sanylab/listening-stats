@@ -3,14 +3,14 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com https://*.dzcdn.net; frame-src 'self'; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex">
 	<title>Listening stats</title>
 	<link rel="icon" href="data:,">
 	<link rel="preload" href="gabarito.woff2" as="font" type="font/woff2" crossorigin>
-	<link rel="stylesheet" href="style.css?v=16">
-	<script type="module" src="app.js?v=16"></script>
+	<link rel="stylesheet" href="style.css?v=17">
+	<script type="module" src="app.js?v=17"></script>
 </head>
 <body>
 	<header>
@@ -28,7 +28,7 @@
 	</header>
 	<main id="main" class="page" aria-live="polite"></main>
 	<footer>
-		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Cover Art Archive and iTunes.</p>
+		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Deezer, Cover Art Archive and iTunes.</p>
 		<details id="privacy">
 			<summary>Privacy</summary>
 			<p>No account, no cookies, no tracking, no ads. This site has no database of its own: your browser fetches everything directly.</p>
@@ -36,8 +36,8 @@
 				<li><b>What you see</b> is public on ListenBrainz: anyone who knows a username can look up what was played and when, and what is playing right now.</li>
 				<li><b>ListenBrainz</b> receives the usernames you open.</li>
 				<li><b>Covers and genres</b> load only if you say yes when this site asks, and you can turn them on or off below at any time.</li>
-				<li><b>Apple (iTunes)</b> then receives artist, album and track names to find them, but no usernames.</li>
-				<li><b>Cover Art Archive / Internet Archive</b> and Apple then deliver the cover images.</li>
+				<li><b>Deezer and Apple (iTunes)</b> then receive artist, album and track names to find them, but no usernames. The search on Deezer runs in a sealed-off frame that cannot see this page.</li>
+				<li><b>Cover Art Archive / Internet Archive</b>, Deezer and Apple then deliver the cover images.</li>
 				<li><b>GitHub Pages</b> hosts this site. Usernames and tracks in the address stay in your browser. Only links in the old form <code>?u=…</code> send them there, once, when you open the link.</li>
 				<li>As with any website, every service your browser contacts sees your IP address.</li>
 				<li><b>Saved in this browser only:</b> loaded streams, covers, your favorites, tracks you chose not to count and settings, so the next visit is faster. Nobody else gets them, and you can delete them here at any time.</li>

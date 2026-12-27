@@ -1,26 +1,31 @@
-// Cover: zuerst aus dem Cover Art Archive (Angabe von ListenBrainz), sonst über die iTunes-Suche
-// (kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Dieselbe Suche liefert das Genre.
+// Cover: zuerst über die Deezer-Suche, dann aus dem Cover Art Archive (Angabe von ListenBrainz), zuletzt über die iTunes-Suche
+// (alle kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Das Genre kommt immer von iTunes.
 
-import { readCache, writeCache } from "./data.js?v=16";
-import { norm, splitArtists } from "./stats.js?v=16";
+import { readCache, writeCache } from "./data.js?v=17";
+import { norm, normTitle, splitArtists } from "./stats.js?v=17";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// iTunes erlaubt nur etwa 20 Anfragen pro Minute: ein paar sofort, danach alle 3 Sekunden eine.
-const BURST = 15;
-const INTERVAL = 3200;
-let tokens = BURST;
-let refilled = Date.now();
+// Wartet, bis die nächste Anfrage erlaubt ist: ein paar sofort, danach alle `interval` ms eine
+function limiter(burst, interval) {
+	let tokens = burst;
+	let refilled = Date.now();
+	return async () => {
+		for (;;) {
+			const now = Date.now();
+			tokens = Math.min(burst, tokens + (now - refilled) / interval);
+			refilled = now;
+			if (tokens >= 1) break;
+			await sleep((1 - tokens) * interval);
+		}
+		tokens--;
+	};
+}
+const appleTurn = limiter(15, 3200); // iTunes erlaubt nur etwa 20 Anfragen pro Minute
+const deezerTurn = limiter(25, 200); // Deezer erlaubt 50 in 5 Sekunden
 
 async function search(term, entity) {
-	for (;;) {
-		const now = Date.now();
-		tokens = Math.min(BURST, tokens + (now - refilled) / INTERVAL);
-		refilled = now;
-		if (tokens >= 1) break;
-		await sleep((1 - tokens) * INTERVAL);
-	}
-	tokens--;
+	await appleTurn();
 	const response = await fetch(`https://itunes.apple.com/search?${new URLSearchParams({ term, entity, limit: "8", country: "de", lang: "en_us" })}`);
 	if (!response.ok) throw new Error(`iTunes ${response.status}`);
 	return (await response.json()).results ?? [];
@@ -48,6 +53,77 @@ async function lookup({ artist, release, title }) {
 	return found ?? { url: "", genre: "" };
 }
 
+// --- Deezer ------------------------------------------------------------------
+
+let frame; // Promise: das Fenster von deezer.html
+let asked = 0;
+const answers = new Map(); // Nummer der Frage -> resolve
+
+async function askDeezer(path, q) {
+	frame ??= new Promise((resolve) => {
+		const el = document.createElement("iframe");
+		el.setAttribute("sandbox", "allow-scripts");
+		el.hidden = true;
+		el.src = "deezer.html";
+		el.onload = () => resolve(el.contentWindow);
+		addEventListener("message", ({ source, data }) => source === el.contentWindow && answers.get(data.id)?.(data.answer));
+		document.body.append(el);
+	});
+	const target = await frame;
+	for (let attempt = 1; ; attempt++) {
+		await deezerTurn();
+		const id = ++asked;
+		const answer = await new Promise((resolve) => {
+			answers.set(id, resolve);
+			setTimeout(resolve, 10_000);
+			target.postMessage({ id, path, q }, "*"); // der Rahmen hat keine eigene Herkunft, die man nennen könnte
+		});
+		answers.delete(id);
+		if (Array.isArray(answer?.data)) return answer.data;
+		if (answer?.error?.code !== 4 || attempt >= 3) throw new Error(`Deezer ${answer?.error?.message ?? "not reachable"}`);
+		await sleep(5000); // zu viele Anfragen, zum Beispiel aus einem zweiten Tab
+	}
+}
+
+// Richtiger Artist und dazu das richtige Album oder wenigstens der richtige Song
+export const pickDeezer = (results, artists, release, title) => {
+	const hits = results.filter((r) => splitArtists(r.artist?.name).some((a) => artists.includes(a)));
+	const album = (r) => r.album ?? r; // bei der Album-Suche ist der Treffer selbst das Album
+	const hit = hits.find((r) => release && norm(bare(album(r).title ?? "")) === norm(bare(release)))
+		?? hits.find((r) => title && normTitle(r.title) === normTitle(title));
+	const url = hit && album(hit).cover_medium;
+	return url && !url.includes("/cover//") ? url : ""; // ohne Kennung ist es nur Deezers graues Ersatzbild
+};
+
+const RETRY = 7 * 24 * 60 * 60 * 1000; // so lange gilt "nicht gefunden"
+const found = new Map(); // Schlüssel -> Promise
+function deezerCover(item) {
+	const key = deezerKey(item);
+	if (!key) return "";
+	if (!found.has(key)) found.set(key, (async () => {
+		const cached = await readCache("covers", key);
+		if (cached?.url || cached?.at > Date.now() - RETRY) return cached.url;
+		const { release, title } = item;
+		const artists = splitArtists(item.by ?? item.artist);
+		const look = async (q) => pickDeezer(await askDeezer(title ? "search" : "search/album", q), artists, release, title);
+		const name = title || bare(release);
+		try {
+			// manche Songs laufen bei Deezer nur unter dem zweiten Artist: dann ohne Artist suchen
+			const url = await look(`${artists[0]} ${name}`) || await look(name);
+			await writeCache("covers", key, { url, at: Date.now() });
+			return url;
+		} catch (err) {
+			// nicht speichern, beim nächsten Mal erneut versuchen
+			console.warn("Cover search:", err.message);
+			found.delete(key);
+			return "";
+		}
+	})());
+	return found.get(key);
+}
+
+// --- iTunes ------------------------------------------------------------------
+
 const pending = new Map(); // Schlüssel -> Promise
 const waiting = []; // sichtbare Cover, der Reihe nach
 const later = []; // Genres: erst wenn kein Cover mehr wartet
@@ -73,19 +149,24 @@ async function work() {
 	busy = false;
 }
 
-// Beim Seitenwechsel: noch nicht begonnene Suchen der alten Seite verwerfen
+// Beim Seitenwechsel und Abschalten: noch nicht begonnene Suchen der alten Seite verwerfen
+let drops = 0;
 export function dropWaiting() {
+	drops++;
 	for (const { key, resolve } of [...waiting.splice(0), ...later.splice(0)]) {
 		pending.delete(key);
 		resolve(null);
 	}
 }
 
-const keyOf = (item) => {
+// kind: 2 = iTunes, 3 = Deezer
+const keyOf = (item, kind = 2) => {
 	const [artist] = splitArtists(item.artist);
 	const name = norm(item.release || item.title);
-	return artist && name ? `2|${artist}|${name}` : "";
+	return artist && name ? `${kind}|${artist}|${name}` : "";
 };
+
+const deezerKey = (item) => keyOf({ ...item, artist: item.by ?? item.artist }, 3);
 
 /** item: {artist, release, title} -> {url, genre} oder null (Suche nicht möglich) */
 function find(item, queue) {
@@ -104,12 +185,17 @@ function find(item, queue) {
 	return result;
 }
 
-export const searchCover = async (item) => (await find(item, waiting))?.url ?? "";
-// Nur was schon gemerkt ist, ohne neue Suche
-export const knownCover = async (item) => (await readCache("covers", keyOf(item)))?.url ?? "";
 export const searchGenre = async (item) => (await find(item, later))?.genre ?? "";
 
-export const archiveUrl = (cover, size = 250) => `https://coverartarchive.org/release/${cover}-${size}.jpg`;
-// Dieselben Bilder scharf für große Flächen (rund 200 KB). Fehlt die größte Fassung, folgt die nächste.
-export const largeArchive = (cover) => [archiveUrl(cover, 1200), archiveUrl(cover, 500)];
-export const large = (url) => [url.replace("300x300bb", "1200x1200bb")];
+const archiveUrl = (cover, size) => `https://coverartarchive.org/release/${cover}-${size}.jpg`;
+/** Alle Fundstellen der Reihe nach: small für Listen, large scharf für große Flächen (fehlt die größte Fassung, folgt die nächste).
+ * known = nur was schon gemerkt ist, ohne neue Suche */
+export async function* sources(item, known) {
+	const before = drops;
+	const deezer = known ? (await readCache("covers", deezerKey(item)))?.url : await deezerCover(item);
+	if (deezer) yield { small: deezer, large: [deezer.replace("250x250", "1000x1000")] };
+	if (item.cover) yield { small: archiveUrl(item.cover, 250), large: [archiveUrl(item.cover, 1200), archiveUrl(item.cover, 500)] };
+	if (before !== drops) return; // die Seite ist inzwischen eine andere
+	const apple = (known ? await readCache("covers", keyOf(item)) : await find(item, waiting))?.url;
+	if (apple) yield { small: apple, large: [apple.replace("300x300bb", "1200x1200bb")] };
+}

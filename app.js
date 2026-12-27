@@ -1,14 +1,14 @@
-import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=16";
-import { RIM, clash, playInView } from "./clash.js?v=16";
-import { archiveUrl, dropWaiting, knownCover, large, largeArchive, searchCover, searchGenre } from "./covers.js?v=16";
-import { clearCache, load, overview, playingNow } from "./data.js?v=16";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=16";
-import { recapData, recapDialog } from "./recap.js?v=16";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=16";
+import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=17";
+import { RIM, clash, playInView } from "./clash.js?v=17";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=17";
+import { clearCache, load, overview, playingNow } from "./data.js?v=17";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=17";
+import { recapData, recapDialog } from "./recap.js?v=17";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=17";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=16";
+} from "./stats.js?v=17";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -312,12 +312,14 @@ const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
 
 // --- Cover und Bilder aus dem Hörverlauf -------------------------------------
 
-// Cover und Genres kommen von Apple und dem Internet Archive: erst nach einem Ja. "1" = ja, "0" = nein, null = noch nicht entschieden
+// Cover und Genres kommen von Deezer, dem Internet Archive und Apple: erst nach einem Ja. "2" = ja, "0" = nein, null = noch nicht
+// entschieden. "1" war ein Ja ohne Deezer, da wird neu gefragt.
 let choice = stored("bilder");
-let external = choice === "1";
+if (choice === "1") choice = null;
+let external = choice === "2";
 function setExternal(on) {
 	external = on;
-	remember("bilder", (choice = on ? "1" : "0"));
+	remember("bilder", (choice = on ? "2" : "0"));
 	show();
 }
 // Beim ersten Besuch als Empfehlung. Wer das Fenster nur schließt, hat nichts entschieden: es lädt nichts, beim nächsten Besuch kommt die Frage wieder.
@@ -329,7 +331,7 @@ function askExternal() {
 	const box = h("dialog", { className: "ask", ariaLabel: "Show album covers?", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
 		h("div", { className: "ask-head" }, h("h2", { textContent: "Show album covers?" }), h("button", { className: "plain", ariaLabel: "Close", textContent: "✕", onclick: () => box.close() })),
 		h("p", {}, h("b", { textContent: "Recommended." }), " The page takes its colors from your top cover, and you also get your top genres."),
-		h("p", { className: "muted", textContent: "Covers and genres come from Apple and the Internet Archive. They would see your IP address, and Apple the artists and tracks shown. You can change this at the bottom of the page at any time." }),
+		h("p", { className: "muted", textContent: "Covers and genres come from Deezer, Apple and the Internet Archive. They would see your IP address, and Deezer and Apple the artists, albums and tracks shown. You can change this at the bottom of the page at any time." }),
 		h("div", { className: "answers" }, h("button", { className: "loud", autofocus: true, textContent: "Show covers", onclick: () => answer(true) }), h("button", { textContent: "No, without covers", onclick: () => answer(false) }))));
 	document.body.append(box);
 	box.showModal();
@@ -354,12 +356,29 @@ function canvas(className, draw) {
 
 const jobs = new WeakMap();
 const visible = new IntersectionObserver((entries) => {
-	for (const { isIntersecting, target } of entries) {
-		if (!isIntersecting) continue;
-		visible.unobserve(target);
-		jobs.get(target)();
-	}
+	for (const { isIntersecting, target } of entries) if (isIntersecting) fill(target);
 }, { rootMargin: "200px" });
+const fill = (box) => {
+	const job = jobs.get(box);
+	jobs.delete(box);
+	visible.unobserve(box);
+	return job?.();
+};
+
+// Was noch nicht zu sehen ist, lädt im Hintergrund: erst die Seite von oben nach unten, dann die Zeilen hinter "See more"
+const ahead = new Set();
+let loading = 0;
+let soon;
+function preload() {
+	for (; loading < 6 && ahead.size; loading++) (async () => {
+		while (ahead.size) {
+			const box = [...ahead].find((el) => el.isConnected) ?? [...ahead][0];
+			ahead.delete(box);
+			await Promise.race([fill(box), new Promise((resolve) => setTimeout(resolve, 1500))]); // die Apple-Suche ist langsam und soll die anderen nicht aufhalten
+		}
+		loading--;
+	})();
+}
 
 // Bilder mit Schrift neu zeichnen, sobald sie geladen ist
 document.fonts.addEventListener("loadingdone", () => document.querySelectorAll("canvas").forEach((el) => el.draw?.()));
@@ -379,7 +398,7 @@ const river = (songs, range = shownRange) => {
 	return found && { layers: found.layers, ticks: axisTicks(found.range) };
 };
 
-// item: {artist, release, title, cover} für die Suche; dazu wahlweise series (Verlauf, auch als Funktion), range (eigene Zeitachse),
+// item: {artist, release, title, cover} für die Suche; dazu wahlweise by (alle Artists des Songs, wenn artist nur einer davon ist), series (Verlauf, auch als Funktion), range (eigene Zeitachse),
 // upright (Artist) und invented (Beispiel: nie danach suchen). label ist der Name auf dem Ersatz-Cover.
 const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
 const valuesIn = (item, range) => valuesOf(typeof item.series === "function" ? item.series() : item.series, range);
@@ -401,25 +420,31 @@ function cover(item, label, extra = "small") {
 		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
 		box.append(canvas("", (c, width, height) => drawSleeve(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
-	// nimmt das erste Bild, das lädt; ein kleines ersetzt nie ein scharfes
-	const image = ([src, ...others], none) => src ? h("img", { alt: "", onerror: () => image(others, none), onload: (e) => {
+	// true, wenn das Bild lädt. Ein kleines ersetzt nie ein scharfes.
+	const image = (src) => new Promise((resolve) => h("img", { alt: "", onerror: () => resolve(false), onload: (e) => {
+		resolve(true);
 		if (box.querySelector("img")?.naturalWidth > e.target.naturalWidth) return;
 		box.replaceChildren(e.target);
 		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height)));
-	}, src }) : none();
-	const search = async () => {
-		const url = external && await searchCover(item); // inzwischen vielleicht abgeschaltet
-		if (url && external) image([url], sleeve);
-		else return sleeve();
-		if (big) image(large(url), () => {});
+	}, src }));
+	const sharp = async (urls) => {
+		for (const url of urls) if (await image(url)) return;
 	};
-	jobs.set(box, () => {
+	jobs.set(box, async () => {
 		if (!external || item.invented) return sleeve();
 		setTimeout(sleeve, 400); // dauert die Suche, ist das Feld so lange nicht leer
-		if (!item.cover) return search();
-		image([archiveUrl(item.cover)], search);
-		if (big) image(largeArchive(item.cover), () => {});
+		for await (const { small, large } of sources(item)) {
+			if (!external) break; // inzwischen abgeschaltet
+			if (big) sharp(large);
+			if (await image(small)) return;
+		}
+		sleeve();
 	});
+	if (external && !item.invented) {
+		ahead.add(box);
+		clearTimeout(soon);
+		soon = setTimeout(preload, 200); // erst, wenn die Seite steht
+	}
 	visible.observe(box);
 	return box;
 }
@@ -452,13 +477,14 @@ async function* sharpen(small, large) {
 	const best = await sharp;
 	if (best && best !== first) yield { ...best, colors: first.colors };
 }
-// find = searchCover oder knownCover (nur, was schon gemerkt ist)
-async function* photo(item, find = searchCover) {
+// known = nur was schon gemerkt ist
+async function* photo(item, known) {
 	if (!external || !item) return;
-	let found;
-	if (item.cover) for await (found of sharpen(archiveUrl(item.cover), largeArchive(item.cover))) yield found;
-	const url = !found && external && await find(item);
-	if (url) yield* sharpen(url, large(url));
+	for await (const { small, large } of sources(item, known)) {
+		let found;
+		if (external) for await (found of sharpen(small, large)) yield found;
+		if (found || !external) return;
+	}
 }
 // Das Cover des ersten Songs. Muss es erst gesucht werden oder gibt es keins, steht sofort das des nächsten da, das schon bekannt
 // ist, und die Seite nimmt dessen Farben an. credit nennt dann, woher es stammt.
@@ -467,16 +493,16 @@ async function* firstPhoto([song, ...others], credit) {
 	let found;
 	const next = async function* () {
 		for (const other of others) {
-			for await (found of photo(other, knownCover)) {
+			for await (found of photo(other, true)) {
 				credit.textContent = `Cover: ${other.title}`;
 				yield found;
 			}
 			if (found) return;
 		}
 	};
-	if (!song.cover && !(await knownCover(song))) {
+	if (!(await sources(song, true).next()).value) {
 		let ready;
-		searchCover(song).then((url) => (ready = url));
+		sources(song).next().then(({ value }) => (ready = value));
 		for await (const other of next()) {
 			if (ready) break; // das eigene ist gleich da
 			yield other;
@@ -519,7 +545,7 @@ function band(picture, look, tint, place) {
 const artistItem = (p, artist) => {
 	const songs = p.topSongs.filter((s) => s.artists.has(artist.key));
 	const song = songs.find((s) => splitArtists(s.artist)[0] === artist.key) ?? songs[0];
-	return { artist: artist.name, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "", upright: true, series: artist.series ?? p.artists?.get(artist.key)?.series };
+	return { artist: artist.name, by: song?.artist, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "", upright: true, series: artist.series ?? p.artists?.get(artist.key)?.series };
 };
 const albumItem = (p, a) => ({
 	artist: a.artist, release: a.release || a.title, title: "", cover: a.cover, series: a.series,
@@ -1072,17 +1098,19 @@ function list(items, row, step = 10) {
 	const left = h("small");
 	const more = h("button", { className: "more" }, "See more", left);
 	let shown = 0;
+	const make = (n) => items.slice(shown, shown + n).map((item, i) => row(item, shown + i));
+	let next = make(step);
 	const extend = () => {
-		ol.append(...items.slice(shown, shown + step).map((item, i) => row(item, shown + i)));
-		shown += step;
-		step = 40;
+		ol.append(...next);
+		shown += next.length;
+		next = make(40); // schon jetzt, damit ihre Cover vorladen
 		more.hidden = shown >= items.length;
 		left.textContent = `${num(items.length - shown)} left`;
 	};
 	more.onclick = () => {
-		const next = ol.children.length;
+		const first = ol.children.length;
 		extend();
-		ol.children[next].querySelector("a")?.focus({ preventScroll: true }); // mit der Tastatur geht es bei den neuen Zeilen weiter
+		ol.children[first].querySelector("a")?.focus({ preventScroll: true }); // mit der Tastatur geht es bei den neuen Zeilen weiter
 	};
 	extend();
 	return h("div", {}, ol, more);
@@ -1762,6 +1790,7 @@ async function show(full = false) {
 	document.querySelector(".brand").href = href(names); // zur Übersicht, die Personen bleiben ausgewählt
 	tip.hidden = true;
 	dropWaiting();
+	ahead.clear();
 	document.getElementById("reload").hidden = !names.length;
 	document.getElementById("covers").textContent = external ? "Turn off covers and genres" : "Load covers and genres";
 	document.getElementById("add").hidePopover?.();
