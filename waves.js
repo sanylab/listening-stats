@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=21";
+import { contrast, css, rgb } from "./art.js?v=22";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -186,7 +186,7 @@ export function write(c, { layers, dates }) {
 }
 
 // Der Verlauf als Berg am unteren Rand, innen feine Linien wie Höhenschichten
-// when(i) = Zeit zu values[i]: beschriftet Anfang, Ende und die Spitze, unten, weil oben oft der Name liegt.
+// when(i) = Zeit zu values[i]: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
 // ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
 function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
@@ -228,27 +228,19 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	};
 	const peak = summit(values, line);
 	const last = values.length - 1;
-	if (last && peak?.index !== 0) sign(when(0), 0, foot, ink); // sonst stünde dieselbe Zeit zweimal da
-	if (last && peak?.index !== last) sign(when(last), width, foot, ink);
+	if (last) sign(when(0), 0, foot, ink);
+	if (last) sign(when(last), width, foot, ink);
 	if (!peak) return;
 	const [x, y] = [Math.min(width - 9, Math.max(9, at(peak.point))), curve(1)[peak.point]];
-	const above = foot - high - 6; // eigene Zeile, damit es nie auf Anfang oder Ende liegt
-	c.strokeStyle = color;
-	c.lineWidth = 1.5;
-	c.setLineDash([3, 4]);
+	const radius = Math.max(5, width * 0.014);
 	c.beginPath();
-	c.moveTo(x, y);
-	c.lineTo(x, above);
-	c.stroke();
-	c.setLineDash([]);
-	c.beginPath();
-	c.arc(x, y, Math.max(5, width * 0.014), 0, 7);
+	c.arc(x, y, radius, 0, 7);
 	c.fillStyle = ink[1];
 	c.fill();
 	c.lineWidth = 2;
 	c.strokeStyle = ink[0];
 	c.stroke();
-	sign(when(peak.index), x, above, [ink[1], ink[2]]);
+	sign(when(peak.index), x, y - radius - 5 - high, [ink[1], ink[2]]);
 }
 
 // Ersatz-Cover: klein nur der Verlauf, groß auch Artist und Name
@@ -256,7 +248,6 @@ export function drawSleeve(c, { name, artist, values, colors, when }, width, hei
 	c.fillStyle = colors[1];
 	c.fillRect(0, 0, width, height);
 	if (width < 100) return mountain(c, values, width, height, height * 0.72, colors[0], 0.35);
-	mountain(c, values, width, height, height * 0.46, colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 	const edge = width * 0.075;
 	const inner = width - 2 * edge;
 	c.fillStyle = colors[0];
@@ -286,6 +277,9 @@ export function drawSleeve(c, { name, artist, values, colors, when }, width, hei
 		if (lines.length <= 3 && lines.every((l) => c.measureText(l).width <= inner)) break;
 	}
 	lines.slice(0, 4).forEach((l, i) => c.fillText(l, edge, y + size * (0.85 + i * 1.02), inner));
+	// Der Berg bleibt so niedrig, dass das Schild auf der Spitze unter dem Namen Platz hat
+	const free = height - y - size * (0.85 + (Math.min(4, lines.length) - 1) * 1.02 + 0.25) - width * 0.1 - 14;
+	mountain(c, values, width, height, Math.min(height * 0.46, Math.max(height * 0.14, free)), colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 }
 
 // Durchscheinend über einem echten Cover
