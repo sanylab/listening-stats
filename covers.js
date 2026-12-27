@@ -103,4 +103,6 @@ function find(item, queue) {
 export const searchCover = async (item) => (await find(item, waiting))?.url ?? "";
 export const searchGenre = async (item) => (await find(item, later))?.genre ?? "";
 
-export const archiveUrl = (cover) => `https://coverartarchive.org/release/${cover}-250.jpg`;
+export const archiveUrl = (cover, size = 250) => `https://coverartarchive.org/release/${cover}-${size}.jpg`;
+// Dasselbe Bild in groß, nur für den Kopf der Seite (rund 160 KB)
+export const large = (url) => url.replace("300x300bb", "600x600bb");

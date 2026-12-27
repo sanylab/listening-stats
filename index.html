@@ -15,13 +15,13 @@
 	<header>
 		<a class="brand" href="#" data-nav>Listening stats</a>
 		<div id="people"></div>
-		<form id="add">
-			<input name="name" aria-label="ListenBrainz username" placeholder="ListenBrainz username" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-			<button>Add</button>
-		</form>
-		<div id="favorites" role="group" aria-label="Favorites" hidden></div>
+		<button id="open" popovertarget="add" hidden>Add person</button>
+		<div id="add" popover>
+			<form></form>
+			<div class="favorites"></div>
+		</div>
 	</header>
-	<main id="main" aria-live="polite"></main>
+	<main id="main" class="page" aria-live="polite"></main>
 	<footer>
 		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Cover Art Archive and iTunes.</p>
 		<details id="privacy">
@@ -30,7 +30,7 @@
 			<ul>
 				<li><b>What you see</b> is public on ListenBrainz: anyone who knows a username can look up what was played and when, and what is playing right now.</li>
 				<li><b>ListenBrainz</b> receives the usernames you open.</li>
-				<li><b>Covers and genres</b> load only after you click the button, and you can turn them off again below.</li>
+				<li><b>Covers and genres</b> load only after you click the button, and you can turn them on or off below at any time.</li>
 				<li><b>Apple (iTunes)</b> then receives artist, album and track names to find them, but no usernames.</li>
 				<li><b>Cover Art Archive / Internet Archive</b> and Apple then deliver the cover images.</li>
 				<li><b>GitHub Pages</b> hosts this site. Usernames and tracks in the address are not sent there.</li>
@@ -40,7 +40,7 @@
 			</ul>
 		</details>
 		<button id="reload" class="plain" hidden>Reload everything</button>
-		<button id="covers-off" class="plain" hidden>Turn off covers and genres</button>
+		<button id="covers" class="plain"></button>
 		<button id="forget" class="plain">Delete saved data</button>
 	</footer>
 	<noscript>This page needs JavaScript.</noscript>
