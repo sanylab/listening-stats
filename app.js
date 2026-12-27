@@ -1,13 +1,13 @@
-import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=12";
-import { RIM, clash, playInView } from "./clash.js?v=12";
-import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=12";
-import { clearCache, load, overview, playingNow } from "./data.js?v=12";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=12";
-import { recapData, recapDialog } from "./recap.js?v=12";
+import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=13";
+import { RIM, clash, playInView } from "./clash.js?v=13";
+import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=13";
+import { clearCache, load, overview, playingNow } from "./data.js?v=13";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=13";
+import { recapData, recapDialog } from "./recap.js?v=13";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=12";
+} from "./stats.js?v=13";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -307,7 +307,7 @@ const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
 
 // --- Cover und Klangbilder ---------------------------------------------------
 
-// Cover und Genres kommen von Apple und dem Internet Archive: erst nach Klick. "1" = ja, null = noch nicht gefragt
+// Cover und Genres kommen von Apple und dem Internet Archive: erst nach einem Ja. "1" = ja, "0" = nein, null = noch nicht entschieden
 let choice = stored("bilder");
 let external = choice === "1";
 function setExternal(on) {
@@ -315,10 +315,20 @@ function setExternal(on) {
 	remember("bilder", (choice = on ? "1" : "0"));
 	show();
 }
-const askExternal = () => choice === null && h("div", { className: "ask" },
-	h("p", { textContent: "Covers and genres come from Apple and the Internet Archive. They would see your IP address, and Apple the artists and tracks shown." }),
-	h("div", {}, h("button", { className: "loud", textContent: "Load covers and genres", onclick: () => setExternal(true) }),
-		h("button", { textContent: "Not now", onclick: () => setExternal(false) })));
+// Beim ersten Besuch als Empfehlung. Wer das Fenster nur schließt, hat nichts entschieden: es lädt nichts, beim nächsten Besuch kommt die Frage wieder.
+function askExternal() {
+	const answer = (on) => {
+		box.close();
+		setExternal(on);
+	};
+	const box = h("dialog", { className: "ask", ariaLabel: "Show album covers?", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
+		h("div", { className: "ask-head" }, h("h2", { textContent: "Show album covers?" }), h("button", { className: "plain", ariaLabel: "Close", textContent: "✕", onclick: () => box.close() })),
+		h("p", {}, h("b", { textContent: "Recommended." }), " The page takes its colors from your top cover, and you also get your top genres."),
+		h("p", { className: "muted", textContent: "Covers and genres come from Apple and the Internet Archive. They would see your IP address, and Apple the artists and tracks shown. You can change this at the bottom of the page at any time." }),
+		h("div", { className: "answers" }, h("button", { className: "loud", autofocus: true, textContent: "Show covers", onclick: () => answer(true) }), h("button", { textContent: "No, without covers", onclick: () => answer(false) }))));
+	document.body.append(box);
+	box.showModal();
+}
 
 // Bild, das sich bei jeder neuen Größe selbst zeichnet
 const resized = new ResizeObserver((entries) => entries.forEach(({ target }) => target.draw()));
@@ -350,6 +360,12 @@ const visible = new IntersectionObserver((entries) => {
 // und invented (Beispiel: nie danach suchen). label ist der Text, den das Klangbild zeichnet.
 const soundOf = (item, label) => ({ name: label, upright: item.upright, tracks: item.tracks?.(), colors: palette(item.upright ? label : item.release || label) });
 
+const pageColors = () => ["--line", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
+function repaint(colors) {
+	paint(colors);
+	document.querySelectorAll(".cover canvas").forEach((el) => el.draw());
+}
+
 // Feld mit Cover oder Klangbild, gefüllt erst, wenn es zu sehen ist
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
@@ -357,7 +373,8 @@ function cover(item, label, extra = "small") {
 	const sound = () => {
 		if (box.firstChild) return;
 		const picture = soundOf(item, label);
-		box.append(canvas("", (c, width, height) => drawSound(c, picture, width, height)));
+		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
+		box.append(canvas("", (c, width, height) => drawSound(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
 	const image = (src, onerror) => h("img", { alt: "", onerror, onload: (e) => box.replaceChildren(e.target), src });
 	const search = async () => {
@@ -415,7 +432,7 @@ async function firstPhoto([song, ...others], credit) {
 let leader; // das Bild, von dem die Seite gerade ihre Farben hat
 const neutral = () => {
 	leader = null;
-	paint(NEUTRAL);
+	repaint(NEUTRAL);
 };
 
 // Bild über die ganze Breite: sofort das Klangbild, das Cover ersetzt es, sobald es da ist.
@@ -426,13 +443,13 @@ function band(picture, sound, tint, place) {
 		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawSound(c, sound, width, height, true));
 	if (tint) {
 		leader = el;
-		paint(soundColors(sound.colors));
+		repaint(soundColors(sound.colors));
 	}
 	picture?.then((result) => {
 		if (!result) return;
 		found = result;
 		el.draw();
-		if (leader === el) paint(found.colors);
+		if (leader === el) repaint(found.colors);
 	}).catch((err) => console.warn("No cover:", err.message));
 	return el;
 }
@@ -1093,7 +1110,7 @@ function genres(p) {
 }
 
 // Kopf jeder Seite: das Bild führt, Text steht nie darauf. aside = Zahl rechts
-const hero = (picture, text, aside) => h("div", { className: "hero" }, picture, askExternal(),
+const hero = (picture, text, aside) => h("div", { className: "hero" }, picture,
 	h("div", { className: "lead" }, h("div", {}, text), aside));
 const headline = (title, ...before) => h("h1", { className: title.length > 30 ? "long" : "" }, before.length > 0 && h("small", {}, before), title);
 const plays = (entry) => h("p", { className: "plays" }, h("b", { textContent: num(entry.count) }), entry.count === 1 ? "stream" : "streams", entry.ms !== undefined && h("small", { textContent: mins(entry) }));
@@ -1172,6 +1189,20 @@ function openRecap(name) {
 	});
 }
 
+// Streams über die Zeit: bei Monaten lassen sich stattdessen die letzten 30 Tage zeigen
+function timeline(p, v) {
+	const perDay = v.bucket === day;
+	const views = [
+		p.total > 0 && [perDay ? "Per day" : "Per month", perDay ? "Streams per day" : "Streams per month", chart(p.series, v.range)],
+		!perDay && p.since && ["Last 30 days", "Streams per day, last 30 days", dayChart(30, lastYear(p.name).series, p.since)],
+	].filter((view) => view && view[2]);
+	if (!views.length) return null;
+	const body = h("div", {}, views[0][2]);
+	const box = section("over-time", views.length > 1 ? "Streams over time" : views[0][1], body);
+	if (views.length > 1) box.firstChild.append(switcher("Shown", views, (el) => body.replaceChildren(el)));
+	return box;
+}
+
 function profile(p, v) {
 	const hidden = excluded(p.name);
 	const names = [p.name];
@@ -1184,7 +1215,6 @@ function profile(p, v) {
 	const versusOld = (value) => old && change(value(p), value(old));
 	const fresh = discoveries(all, p, v.from, p.since);
 	const lost = all.last < daysAgo(90) ? [] : forgotten(all); // sonst wären es einfach alle Lieblingssongs
-	const recentDays = v.bucket === month && p.since && dayChart(30, lastYear(p.name).series, p.since);
 	const artistText = (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, a) });
 	const days = (Math.min(Date.now() / 1000, v.to) - Math.max(v.from, p.since)) / 86400;
 	const content = [
@@ -1197,22 +1227,21 @@ function profile(p, v) {
 			], nowPlaying(p.name), sentences(p, days).map((text) => h("p", { textContent: `${text}.` })),
 			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`),
 			h("button", { textContent: "Create recap image", onclick: () => openRecap(p.name) }))),
+		genres(p),
 		trackRanking(names, p.topSongs, "tracks", move("songs")),
 		ranking("artists", "Top artists", p.topArtists, artistText, move("artists")),
 		albumRanking(p, names, p.topAlbums, "albums", move("albums")),
-		genres(p),
+		p.total > 0 && h("div", { className: "pair" }, clocks([p]), weekdays([p])),
+		streakSection(all.series),
+		p.since && calendar(p, v),
+		timeline(p, v),
+		p.since && recentStreams(p.name),
 		fresh.songs.length + fresh.artists.length > 0 && section("discoveries", "New discoveries", h("p", { className: "note", textContent: "Streamed for the first time ever in this time range." }),
 			h("div", { className: "pair" }, block("Tracks", fresh.songs, songText(names)), block("Artists", fresh.artists, artistText))),
 		lost.length > 0 && section("forgotten", "Forgotten favorites", h("p", { className: "note", textContent: "At least 10 streams, but none in the last 90 days." }),
 			// aus der ganzen Historie, deshalb Links ohne Zeitraum
 			list(lost, plain((s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }, ""), image: s,
 				extra: h("span", { className: "n" }, num(s.count), h("small", { textContent: `last ${date(s.last)}` })) })))),
-		p.total > 0 && (v.bucket === month ? section("months", "Streams per month", chart(p.series, v.range)) : section("days", "Streams per day", chart(p.series, v.range))),
-		recentDays && section("days", "Streams per day · last 30 days", recentDays),
-		p.since && calendar(p, v),
-		streakSection(all.series),
-		p.total > 0 && h("div", { className: "pair" }, clocks([p]), weekdays([p])),
-		p.since && recentStreams(p.name),
 		hidden.length > 0 && h("p", { className: "note" }, "Not counted (this browser only): ",
 			hidden.map((x, i) => h("button", {
 				className: "chip", textContent: `${x.label} ✕`, title: "Count again",
@@ -1728,3 +1757,4 @@ document.getElementById("forget").addEventListener("click", async () => {
 });
 
 show();
+if (choice === null) askExternal();

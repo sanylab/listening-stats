@@ -1,8 +1,8 @@
 // Cover: zuerst aus dem Cover Art Archive (Angabe von ListenBrainz), sonst über die iTunes-Suche
 // (kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Dieselbe Suche liefert das Genre.
 
-import { readCache, writeCache } from "./data.js?v=12";
-import { norm, splitArtists } from "./stats.js?v=12";
+import { readCache, writeCache } from "./data.js?v=13";
+import { norm, splitArtists } from "./stats.js?v=13";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
