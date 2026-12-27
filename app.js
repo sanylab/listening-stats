@@ -1,9 +1,9 @@
-import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=10";
-import { clearCache, load, overview, playingNow } from "./data.js?v=10";
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=11";
+import { clearCache, load, overview, playingNow } from "./data.js?v=11";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=10";
+} from "./stats.js?v=11";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
@@ -469,35 +469,41 @@ const svg = (tag, attributes = {}, ...children) => {
 };
 const hourName = (hour) => `${String(hour % 24).padStart(2, "0")}:00`;
 
-// Hör-Uhr: Zifferblatt mit 12 Zeigern, je länger der Zeiger, desto mehr Streams in dieser Stunde.
-// start = 0 (Mitternacht bis Mittag) oder 12. Beide Hälften haben denselben Maßstab.
-function clockFace(hours, start, color) {
+// Hör-Uhr: Zifferblatt mit einem Zeiger pro Stunde, je länger der Zeiger, desto mehr Streams in dieser Stunde.
+// size = 24 (ganzer Tag, 0 Uhr oben) oder 12 (ab start = 0 oder 12). Alle Ansichten haben denselben Maßstab.
+function clockFace(hours, start, size, color) {
+	const full = size === 24;
+	const hub = full ? 14 : 8; // mehr Zeiger brauchen in der Mitte mehr Platz
 	const max = Math.max(1, ...hours);
 	const peak = hours.indexOf(max);
 	const face = svg("svg", { viewBox: "-104 -104 208 208", role: "img", "aria-label": `Streams by time of day, most at ${hourName(peak)}` });
 	face.style.setProperty("--bar", color);
 	face.append(svg("circle", { r: 101, class: "rim" }));
-	for (let i = 0; i < 60; i++) {
-		const hour = i % 5 === 0;
-		face.append(svg("line", { y1: -96, y2: hour ? -89 : -93, class: hour ? "tick hour" : "tick", transform: `rotate(${i * 6})` }));
+	const ticks = full ? 48 : 60;
+	for (let i = 0; i < ticks; i++) {
+		const hour = i % (ticks / size) === 0;
+		face.append(svg("line", { y1: -96, y2: hour ? -89 : -93, class: hour ? "tick hour" : "tick", transform: `rotate(${(i * 360) / ticks})` }));
 	}
 	const hits = [];
-	for (let i = 0; i < 12; i++) {
-		const angle = (i * Math.PI) / 6;
+	const half = Math.PI / size;
+	for (let i = 0; i < size; i++) {
+		const angle = i * 2 * half;
+		const transform = `rotate(${(i * 360) / size})`;
 		const label = svg("text", { x: (Math.sin(angle) * 79).toFixed(1), y: (-Math.cos(angle) * 79).toFixed(1) });
-		label.textContent = i || 12;
+		label.textContent = full ? i : i || 12;
 		face.append(label);
 
 		const n = hours[start + i];
 		// Die Länge zählt ab dem Rand der Nabe, sonst wären kurze Zeiger verdeckt
 		const hand = svg("line", {
-			y2: -8 - (n / max) * 58,
+			y1: 1 - hub,
+			y2: -hub - (n / max) * (66 - hub),
 			class: start + i === peak ? "hand peak" : "hand",
-			transform: `rotate(${i * 30})`,
+			transform,
 		});
 		if (n) face.append(hand);
 
-		const hit = svg("path", { d: "M0,0 L-26,-97 A100,100 0 0 1 26,-97 Z", class: "hit", transform: `rotate(${i * 30})` });
+		const hit = svg("path", { d: `M0,0 L${-100 * Math.sin(half)},${-100 * Math.cos(half)} A100,100 0 0 1 ${100 * Math.sin(half)},${-100 * Math.cos(half)} Z`, class: "hit", transform });
 		const point = (e) => {
 			hand.classList.add("hover");
 			showTip(`${hourName(start + i)}–${hourName(start + i + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
@@ -510,24 +516,23 @@ function clockFace(hours, start, color) {
 		});
 		hits.push(hit);
 	}
-	face.append(svg("circle", { r: 7, class: "hub" }), ...hits);
+	face.append(svg("circle", { r: hub - 1, class: "hub" }), ...hits);
 	return h("div", { className: "clock" }, face,
 		h("p", {}, hours[peak] ? `Peak hour: ${hourName(peak)}–${hourName(peak + 1)}` : ""));
 }
 
-// Eine Uhr je Person, gemeinsam umschaltbar; am Anfang die Tageshälfte mit mehr Streams
+// Eine Uhr je Person, gemeinsam umschaltbar; am Anfang der ganze Tag
 function clocks(people) {
-	const half = (start) => people.reduce((sum, p) => sum + p.hours.slice(start, start + 12).reduce((a, b) => a + b, 0), 0);
 	const body = h("div", { className: "clocks" });
-	const buttons = [[0, "AM", "Midnight to noon"], [12, "PM", "Noon to midnight"]].map(([start, text, title]) =>
-		h("button", { textContent: text, title, onclick: () => draw(start) }));
-	const draw = (start) => {
-		buttons.forEach((b, i) => b.setAttribute("aria-pressed", i * 12 === start));
+	const buttons = [["24 h", "Whole day", 0, 24], ["AM", "Midnight to noon", 0, 12], ["PM", "Noon to midnight", 12, 12]].map(([text, title, start, size], i) =>
+		h("button", { textContent: text, title, onclick: () => draw(i, start, size) }));
+	const draw = (active, start, size) => {
+		buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === active));
 		body.replaceChildren(...people.map((p) => h("div", {},
 			people.length > 1 && h("h3", {}, dot(p.color), p.name),
-			clockFace(p.hours, start, p.color))));
+			clockFace(p.hours, start, size, p.color))));
 	};
-	draw(half(12) > half(0) ? 12 : 0);
+	draw(0, 0, 24);
 	return h("section", {},
 		h("div", { className: "head" }, h("h2", { textContent: people.length > 1 ? "Listening clocks" : "Listening clock" }), h("div", { className: "switch" }, buttons)),
 		h("small", { textContent: "Each hand points to an hour. The longer the hand, the more streams." }),
