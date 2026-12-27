@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=19";
+import { contrast, css, rgb } from "./art.js?v=20";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -102,7 +102,8 @@ function swim(c, title, upper, lower, step, width, most, steep = 0.75) {
 }
 
 // ticks = [[Stelle in range, Text]]
-export function drawRiver(c, { layers, colors, ticks = [] }, width, height) {
+// loads = das leere Bett der Ladeanzeige: dunkler, damit sich Geladenes abhebt. Mit years bleibt oben Platz für Jahreszahlen
+export function drawRiver(c, { layers, colors, ticks = [], loads, years }, width, height) {
 	const [dark, main, light] = colors.map(rgb);
 	c.fillStyle = colors[0];
 	c.fillRect(0, 0, width, height);
@@ -111,19 +112,18 @@ export function drawRiver(c, { layers, colors, ticks = [] }, width, height) {
 	const n = Math.ceil(width / step) + 1;
 	const at = (i) => i * step;
 	const length = layers[0].values.length;
-	const foot = ticks.length ? 30 : 0;
+	const head = years?.length ? 34 : 0;
+	const foot = ticks.length ? 30 : head;
 	const place = (i) => (length > 1 ? (i / (length - 1)) * width : 0);
 
+	const dates = [];
 	c.font = `400 13px ${FONT}`;
-	c.textAlign = "left";
-	c.textBaseline = "alphabetic";
 	for (const [i, text] of ticks) {
 		const x = place(i);
 		if (x + c.measureText(text).width + 12 > width) continue;
 		c.fillStyle = css(mix(dark, light, 0.22));
 		c.fillRect(x, 0, 1, height);
-		c.fillStyle = css(mix(dark, light, 0.85));
-		c.fillText(text, x + 7, height - 11);
+		dates.push({ text, x: x + 7, y: height - 11, color: css(mix(dark, light, 0.85)) });
 	}
 
 	const shown = layers.map((l) => ({ ...l, line: dense(l.values, n) }));
@@ -134,11 +134,12 @@ export function drawRiver(c, { layers, colors, ticks = [] }, width, height) {
 	// Ruhige Zeiten etwas breiter als im Verhältnis, sonst besteht der Fluss nur aus wenigen Spitzen. Die Anteile der Songs stimmen.
 	const most = Math.max(...totals);
 	const scales = totals.map((v) => (v > 0 ? (room * 0.88 * (v / most) ** 0.6) / v : 0));
-	let edge = totals.map((v, i) => room / 2 - (v * scales[i]) / 2);
+	let edge = totals.map((v, i) => head + room / 2 - (v * scales[i]) / 2);
 	shown.forEach((l, k) => {
 		const upper = edge;
 		edge = upper.map((y, i) => y + l.line[i] * scales[i]);
-		const color = l.first ? light : mix(dark, main, [0.55, 0.85, 0.42, 0.7][k % 4]);
+		const color = l.first ? light : mix(dark, main, loads ? 0.2 : [0.55, 0.85, 0.42, 0.7][k % 4]);
+		Object.assign(l, { upper, lower: edge, color });
 		area(c, upper, edge, at);
 		c.fillStyle = css(color);
 		c.fill();
@@ -148,8 +149,21 @@ export function drawRiver(c, { layers, colors, ticks = [] }, width, height) {
 		l.letters = l.title && swim(c, l.title, upper, edge, step, width, Math.min(76, room * 0.24));
 		l.ink = contrast(color, dark) > contrast(color, [1, 1, 1]) ? colors[0] : "#fff";
 	});
+	const shape = { step, layers: shown, dates }; // auch für den Schwarm (motion.js)
+	write(c, shape);
+	return shape;
+}
+// Alles Geschriebene im Fluss
+export function write(c, { layers, dates }) {
+	c.font = `400 13px ${FONT}`;
+	c.textAlign = "left";
+	c.textBaseline = "alphabetic";
+	for (const { text, x, y, color } of dates) {
+		c.fillStyle = color;
+		c.fillText(text, x, y);
+	}
 	c.textAlign = "center";
-	for (const { letters, ink } of shown) for (const g of letters ?? []) {
+	for (const { letters, ink } of layers) for (const g of letters ?? []) {
 		c.save();
 		c.translate(g.x, g.y);
 		c.rotate(g.angle);

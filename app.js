@@ -1,15 +1,17 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=19";
-import { RIM, clash, playInView } from "./clash.js?v=19";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=19";
-import { clearCache, load, overview, playingNow } from "./data.js?v=19";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=19";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=19";
-import { recapData, recapDialog } from "./recap.js?v=19";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=19";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=20";
+import { RIM, clash, playInView } from "./clash.js?v=20";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=20";
+import { clearCache, load, overview, playingNow } from "./data.js?v=20";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=20";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=20";
+import { flow } from "./count.js?v=20";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=20";
+import { recapData, recapDialog } from "./recap.js?v=20";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=20";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=19";
+} from "./stats.js?v=20";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -118,12 +120,18 @@ const href = (names, target, zeit = route().zeit) => {
 };
 
 function go(url, keepScroll) {
+	burst();
 	history.pushState(null, "", url);
+	const was = scrollY;
 	if (!keepScroll) scrollTo(0, 0);
+	carry(scrollY - was);
 	show();
 }
 
-addEventListener("popstate", () => show());
+addEventListener("popstate", () => {
+	burst();
+	show();
+});
 addEventListener("click", (e) => {
 	const link = e.target.closest("a[data-nav]");
 	if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -413,6 +421,7 @@ function repaint(...parts) {
 	document.documentElement.classList.toggle("melted", heads.length > 0);
 	drape();
 	for (const { el } of parts) el?.draw();
+	recolor();
 }
 let draped = [];
 function drape() {
@@ -558,8 +567,15 @@ function band(picture, look, tint, place) {
 		const melted = heads.some((head) => head.el === el);
 		if (melted) drape();
 		if (found) drawCover(c, found, width, height, place, melted);
-		else drawRiver(c, look, width, height);
+		const drawn = found ? look.layers?.length && { photo: found.colors.pixels, layers: look.layers, height, ...coverBox(width, height, place) } : drawRiver(c, look, width, height);
+		el.shape = drawn;
+		touch(el);
 	});
+	el.look = look;
+	if (look.layers?.length) {
+		const n = look.loads ? 5000 : sum(look.layers.map((l) => sum(l.values)));
+		dots(el, { ...(look.loads ? { kind: "load", name: look.loads } : { kind: "river" }), tone: look.tone, n });
+	}
 	const use = typeof tint === "function" ? tint : (part) => leader === el && repaint(part);
 	if (tint === true) leader = el;
 	if (tint) use({ colors: tileColors(look.colors), el, place });
@@ -650,6 +666,7 @@ function chart(series, range, max = Math.max(1, ...range.map((b) => series[b] ??
 		return h("div", { className: "best" }, bar, css(h("b", { className: at < 0.05 ? "left" : at > 0.95 ? "right" : "", textContent: num(n) }), { bottom: `${(n / top) * 100}%` }));
 	});
 	const plot = h("div", { className: range.length > 100 ? "plot dense" : "plot" }, bars);
+	dots(plot, { kind: "fill", n: sum(range.map((b) => series[b] ?? 0)), cells: range.map((b, i) => [bars[i].firstChild, series[b] ?? 0, i === best]) });
 
 	let active;
 	const mark = (i) => {
@@ -691,9 +708,13 @@ function trends(id, title, people, range) {
 			return line;
 		});
 		const plot = h("div", { className: "plot" }, svg("svg", { viewBox: `0 0 ${range.length} 100`, preserveAspectRatio: "none", "aria-hidden": "true" }, cross, ...lines));
+		dots(plot, { kind: "area", n: sum(people.map((p) => sum(range.map((b) => p.series[b] ?? 0)))), areas: people.map((p) => ({ weights: range.map((b) => p.series[b] ?? 0), heights: range.map((b) => value(p, b) / top), tone: p.color })) });
+		let lit = -1;
 		const mark = (i) => {
 			cross.setAttribute("transform", `translate(${i + 0.5})`);
 			cross.classList.toggle("on", i >= 0);
+			if (i >= 0 && i !== lit) plot.append(css(h("u", { className: "trail", onanimationend: (e) => e.target.remove() }), { left: `${((i + 0.5) / range.length) * 100}%` }));
+			lit = i;
 		};
 		body.replaceChildren(frame(plot, range, top, mark,
 			(b) => [bucketName(b), ...people.map((p) => h("div", {}, dot(p.color), `${p.name}: ${text(p, b)}`))],
@@ -779,6 +800,7 @@ function calendar(p, v) {
 			return [first && x < weeks - 1 && place(h("span", { textContent: bucketName(b, { month: "short" }) }), x === half - 1 ? half : x, 1), cell];
 		}));
 	css(grid, { "--weeks": weeks, "--half": half });
+	dots(grid, { kind: "fill", n: sum(days.map((b) => series[b] ?? 0)), cells: [...dayOf].map(([cell, b]) => [cell, series[b] ?? 0]) });
 	const point = (e) => {
 		const b = dayOf.get(e.target);
 		if (!b) return tipOff();
@@ -883,6 +905,7 @@ function clock(p, start = 0, size = 24) {
 		face.append(label(0, -5, "middle", hourName(start + peak)), label(0, 17, "", streams(best)));
 	}
 	face.append(...marks);
+	dots(face, { kind: "ring", n: sum(shown), view: 186, inner: INNER, rings: [{ hours: shown, curve, best: peak, hand: (peak + 0.5) / size }] });
 	return h("div", { className: "clock" }, face);
 }
 
@@ -921,7 +944,7 @@ function together(people) {
 
 	// Außenlinie: je Tageszeit im Verhältnis der beiden geteilt, an der Trennstelle prallen beide Linien zusammen
 	const parts = people.map(partShares);
-	const resting = new Set(); // Funken, die warten, bis die Uhr wieder im Bild ist
+	const living = new Set(); // was an den Stoßstellen tropft und glimmt
 	const rim = PARTS.map((name, q) => {
 		const [from, to] = [q * 6 * step + 0.04, (q + 1) * 6 * step - 0.04];
 		const [a, b] = parts.map((list) => list[q]);
@@ -930,7 +953,7 @@ function together(people) {
 		// Die Zahlen stehen sich an der Trennstelle gegenüber, die Tageszeit genau darüber; nah am Ende des Viertels rückt alles herein
 		const centre = Math.min(to - 0.32, Math.max(from + 0.32, cut));
 		const rank = [ahead, -ahead].map((lead) => (lead > 0 ? "first" : lead < 0 ? "second" : ""));
-		return svg("g", {}, clash({ from, to, cut, ahead, silent: !(a + b), colors: people.map((p) => p.color), order: q, resting }),
+		return svg("g", {}, clash({ from, to, cut, ahead, silent: !(a + b), colors: people.map((p) => p.color), order: q, living }),
 			...[a, b].map((share, i) => colored(curved(percent(share), SHARES + (rank[i] === "first" ? 4 : 0), centre + (i ? 0.14 : -0.14), `person ${rank[i]}`), i)), curved(name, TITLES + 3, centre, "name"));
 	});
 
@@ -944,7 +967,8 @@ function together(people) {
 		"aria-label": `Share of each person’s own streams by time of day. ${people.map((p, i) => `${p.name}: most between ${hourName(peaks[i])} and ${hourName(peaks[i] + 1)}, ${PARTS.map((name, q) => `${name} ${percent(parts[i][q])}`).join(", ")}`).join(". ")}`,
 	}, ...fine, ...areas, ...edges, svg("circle", { r: INNER, class: "core" }), ...hands, ...rim,
 	label(0, -27, "", "peak hours"), ...peaks.map((hour, i) => colored(label(0, i ? 23 : -4, "middle", hourName(hour)), i)), ...marks);
-	playInView(face, resting);
+	playInView(face, living);
+	dots(face, { kind: "ring", n: sum(people.map((p) => p.total)), view: 232, inner: INNER, rings: people.map((p, i) => ({ hours: p.hours, curve: curves[i], tone: p.color, hand: (peaks[i] + 0.5) / 24 })) });
 	return h("div", { className: "clock both" }, face);
 }
 
@@ -968,7 +992,7 @@ function clocks(people) {
 
 // Ein Balken mit Prozentzahl; best hebt ihn hervor
 const shareBar = (people, p, share, max, best, after) => own(people, p, h("div", { className: best ? "share best" : "share" },
-	h("span", {}, css(h("i"), { width: `${(share / (max || 1)) * 100}%` })), h("b", { textContent: percent(share) }), after));
+	h("span", {}, dots(css(h("i"), { width: `${(share / (max || 1)) * 100}%` }), { kind: "fill", n: share * p.total, tone: people.length > 1 ? p.color : undefined, best })), h("b", { textContent: percent(share) }), after));
 
 // Je Tageszeit ein Balken pro Person, wer vorn liegt mit Namen
 function whoWhen(people) {
@@ -1028,7 +1052,7 @@ const numbers = (items) => h("dl", { className: "numbers" }, items.filter(Boolea
 
 // Die große Zahl, daneben die übrigen Angaben; facts stehen in der dritten Spalte
 const figures = ([total, ...changed], items, ...facts) => h("div", { className: facts.length ? "figures" : "figures bare" },
-	h("p", { className: "total" }, h("b", { textContent: num(total) }), total === 1 ? "stream" : "streams", changed),
+	h("p", { className: "total" }, dots(h("b", { textContent: num(total) }), { kind: "text", n: total }), total === 1 ? "stream" : "streams", changed),
 	numbers(items), facts.length > 0 && h("div", { className: "facts" }, facts));
 const played = (entry, all) => [time(entry), `streamed (${quality(entry.guessed, all)})`];
 
@@ -1176,12 +1200,12 @@ function top(items, describe, move) {
 	const d = describe(items[0]);
 	const row = (item, i) => {
 		const d = describe(item);
-		return css(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title, i < 9 ? "traced" : "small"), // Verlauf bis Platz 10
-			titled(d.title, d.sub), d.extra ?? amount(item))),
+		return css(dots(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title, i < 9 ? "traced" : "small"), // Verlauf bis Platz 10
+			titled(d.title, d.sub), d.extra ?? amount(item))), item.count && { kind: "row", n: item.count, share: item.count / items[0].count }),
 			item.count ? { "--share": `${(item.count / items[0].count) * 100}%` } : {});
 	};
 	return h("div", { className: move ? "top moves" : "top" },
-		wrap(d.url, "first", cover(d.image, d.title, "big"), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
+		wrap(d.url, "first", dots(cover(d.image, d.title, "big"), { kind: "aura", n: items[0].count ?? sum(items[0].counts) }), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
 			d.extra ?? h("span", { className: "plays" }, h("b", { textContent: num(items[0].count) }), ` ${items[0].count === 1 ? "stream" : "streams"}`, items[0].ms !== undefined && ` · ${mins(items[0])}`)),
 		items.length > 1 && list(items.slice(1), row, 9));
 }
@@ -1189,7 +1213,7 @@ const ranking = (id, title, items, describe, move) => items.length > 0 && sectio
 // Einfache Liste mit Überschrift und Anzahl
 const plain = (describe) => (item) => {
 	const d = describe(item);
-	return h("li", {}, navLink(d.url, { className: "row" }, cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? h("span", { className: "n", textContent: num(item.count) })));
+	return dots(h("li", {}, navLink(d.url, { className: "row" }, cover(d.image, d.title), titled(d.title, d.sub), d.extra ?? h("span", { className: "n", textContent: num(item.count) }))), item.count && { kind: "row", n: item.count });
 };
 const block = (title, items, describe) => items.length > 0 && h("div", {}, h("h3", { textContent: `${title} (${num(items.length)})` }), list(items, plain(describe)));
 
@@ -1199,13 +1223,16 @@ const albumRanking = (p, names, albums, id = "", move = null) => ranking(id, "To
 	title: a.title, sub: a.artist, url: href(names, { album: a.title, artist: a.artist }), image: albumItem(p, a),
 }), move);
 
+// Ein Balken, der sich mit n Punkten füllt
+const bead = (n, tone) => dots(h("i"), { kind: "fill", n, tone });
+
 // Rangliste der Personen nach gehörter Zeit. entries[i] gehört zu people[i].
 function leaderboard(people, entries) {
 	const rows = people.map((p, i) => ({ p, ms: entries[i]?.ms ?? 0, count: entries[i]?.count ?? 0, guessed: entries[i]?.guessed ?? 0 }))
 		.sort((a, b) => b.ms - a.ms || b.count - a.count);
 	const max = Math.max(1, ...rows.map((r) => r.ms));
 	return section("leaderboard", "Leaderboard", h("ol", { className: "board" }, rows.map((r) =>
-		own(people, r.p, css(h("li", {}, who(r.p.name), h("b", { textContent: time(r) }), h("i"), h("small", { textContent: streams(r.count) })), { "--share": `${(r.ms / max) * 100}%` })))),
+		own(people, r.p, css(h("li", {}, who(r.p.name), h("b", { textContent: time(r) }), bead(r.count, r.p.color), h("small", { textContent: streams(r.count) })), { "--share": `${(r.ms / max) * 100}%` })))),
 	rows.some((r) => r.guessed) && h("p", { className: "note", textContent: "~ includes estimates: 3:30 per stream where ListenBrainz has no track length." }));
 }
 
@@ -1235,11 +1262,42 @@ function genres(p) {
 	return section("genres", "Top genres", h("p", { className: "note", textContent: `Based on the top ${artists.length === 1 ? "artist" : `${artists.length} artists`}, rough categories from iTunes.` }), body);
 }
 
+// Leeres Flussbett mit dem Namen darin: das füllt der Schwarm beim Laden, bis die echten Verläufe da sind. Geladen wird von heute zurück in
+// die Vergangenheit und gelesen von links nach rechts: Beim Laden steht heute links. perYear = {Jahr: Streams}, sobald es bekannt ist
+function bed(name, perYear = {}) {
+	const range = Object.keys(perYear).filter((y) => perYear[y]).sort().reverse();
+	const every = Math.ceil(range.length / (innerWidth / 160));
+	return {
+		loads: name, layers: [{ title: name, values: range.length ? range.map((y) => perYear[y]) : [5, 7, 4, 6, 9, 7, 5, 8, 10, 7, 6, 9, 8, 6] }],
+		years: range.map((y, i) => [i / Math.max(1, range.length - 1), Number(y) === new Date().getFullYear() ? "Today" : y]).filter(([x], i) => i % every === 0 && x < 0.93),
+	};
+}
+// Jahreszahlen über dem Bett
+const yearLine = (years) => h("div", { className: "years", ariaHidden: "true" }, years.map(([x, text]) => css(h("span", { textContent: text }), { left: `${x * 100}%` })));
+
+// Der Sand am Ende der Seite: alle Streams des Zeitraums, je Person ein Haufen, auf der Seite eines Songs, Albums oder Artists nur seine.
+// .per füllt motion.js
+function pile(people, v, target) {
+	const key = target && splitArtists(target.artist)[0];
+	const entries = target && people.map((p) => (target.title ? findSong(p, target.title, target.artist) : target.album ? findAlbum(p, target.album, target.artist) : p.artists.get(key)));
+	if (target) people = people.map((p, i) => ({ name: p.name, color: p.color, total: entries[i]?.count ?? 0, series: entries[i]?.series ?? {} }));
+	const of = target ? ` of ${entries.map((e) => e?.title ?? e?.name).find(Boolean)}` : "";
+	const footer = document.querySelector("footer");
+	const some = people.filter((p) => p.total);
+	const several = people.length > 1;
+	footer.querySelector(".pile")?.remove();
+	footer.dots = null;
+	if (!some.length) return footer.classList.remove("dots");
+	dots(footer, { kind: "dune", n: sum(some.map((p) => p.total)), parts: some.map((p) => ({ n: p.total, values: v.range.map((b) => p.series[b] ?? 0), tone: several ? p.color : undefined })) });
+	footer.append(h("div", { className: "pile" }, some.map((p) => css(h("p", {}, several && h("span", {}, dot(p.color), p.name),
+		v.zeit ? streams(p.total) + of + during(v.zeit).replace(" of this", " this").replace(" of ", " in ") : `All ${streams(p.total)}${of}`), { "--who": p.color })), h("small", { className: "per" })));
+}
+
 // Kopf jeder Seite: das Bild führt, Text steht nie darauf. aside = Zahl rechts
 const hero = (picture, text, aside) => h("div", { className: "hero" }, picture,
 	h("div", { className: "lead" }, h("div", {}, text), aside));
 const headline = (title, ...before) => h("h1", { className: title.length > 30 ? "long" : "" }, before.length > 0 && h("small", {}, before), title);
-const plays = (entry) => h("p", { className: "plays" }, h("b", { textContent: num(entry.count) }), entry.count === 1 ? "stream" : "streams", entry.ms !== undefined && h("small", { textContent: mins(entry) }));
+const plays = (entry) => h("p", { className: "plays" }, dots(h("b", { textContent: num(entry.count) }), { kind: "text", n: entry.count }), entry.count === 1 ? "stream" : "streams", entry.ms !== undefined && h("small", { textContent: mins(entry) }));
 
 // --- Profil ------------------------------------------------------------------
 
@@ -1248,7 +1306,8 @@ function personHero(name, songs, zeit, text, linked, look = river(songs)) {
 	const [song] = songs;
 	const credit = h("small", { className: "credit" });
 	if (!song) return hero(css(band(null, { colors: palette(name) }, true), { height: "72px" }), [h("h1", {}, h("span", { className: "who" }, dial(name), name)), h("p", { className: "by", textContent: text })]);
-	return hero(band(firstPhoto(songs.slice(0, 10), credit), { ...look, colors: colorsOf(song, song.title) }, true), [
+	// beim Laden bleibt der Fluss stehen, der sich füllt, das Cover kommt danach
+	return hero([band(look.loads ? null : firstPhoto(songs.slice(0, 10), credit), { ...look, colors: colorsOf(song, song.title) }, true), look.years && yearLine(look.years)], [
 		credit,
 		h("h1", { className: song.title.length > 30 ? "long" : "" },
 			h("small", {}, linked ? who(name) : h("span", { className: "who" }, dial(name), name), `’s most played song${during(zeit)}`),
@@ -1288,12 +1347,17 @@ function nowPlaying(name) {
 
 // Serien von Tagen mit Musik: ein Kästchen pro Tag
 function streakSection(series) {
+	// in jedem Kästchen die Streams seines Tages
+	const filled = (box, { from, to }) => {
+		const days = buckets(new Date(`${from}T12:00`) / 1000, new Date(`${to}T12:00`) / 1000, day);
+		return dots(box, { kind: "fill", n: sum(days.map((b) => series[b] ?? 0)), cells: days.map((b, i) => [box.children[i], series[b] ?? 0]).filter(([el]) => el) });
+	};
 	const { longest, current } = streaks(series);
 	if (longest.days < 2) return null;
 	const running = current.days === longest.days;
 	const one = (label, { days, from, to }, className) => h("div", {}, h("dt", { textContent: label }),
 		h("dd", {}, num(days), h("span", { textContent: days === 1 ? " day" : " days" })), h("dd", { className: "muted", textContent: from === to ? bucketName(to) : `${bucketName(from)} – ${bucketName(to)}` }),
-		h("dd", { className: `cells ${className}`, ariaHidden: "true" }, Array.from({ length: days }, () => h("i"))));
+		filled(h("dd", { className: `cells ${className}`, ariaHidden: "true" }, Array.from({ length: days }, () => h("i"))), { from, to }));
 	return section("streaks", "Streaks", h("p", { className: "note", textContent: "Days in a row with at least one stream, all time." }),
 		h("dl", { className: "streaks" }, one(running ? "Longest streak, still going" : "Longest streak", longest, running ? "on" : ""),
 			current.days > 0 && !running && one("Current streak", current, "on")));
@@ -1362,7 +1426,7 @@ function profile(p, v) {
 				[num(p.topSongs.length), plural(p.topSongs.length, "track"), versusOld((d) => d.topSongs.length)],
 				[num(p.topArtists.length), plural(p.topArtists.length, "artist"), versusOld((d) => d.topArtists.length)],
 				[num(p.topAlbums.length), plural(p.topAlbums.length, "album"), versusOld((d) => d.topAlbums.length)],
-			], nowPlaying(p.name), sentences(p, days).map((text) => h("p", { textContent: `${text}.` })),
+			], nowPlaying(p.name),
 			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`),
 			h("button", { textContent: "Create recap image", onclick: () => openRecap(p.name) }))),
 		genres(p),
@@ -1395,7 +1459,8 @@ function profile(p, v) {
 
 // Während eine lange Historie lädt: die fertige Statistik von ListenBrainz, ohne Links und Minuten
 // alive() = wird noch darauf gewartet? Eine verspätete Vorschau darf die Farben der nächsten Seite nicht ändern.
-async function preview(name, total, alive) {
+// grow(look) = zu mehreren bleibt oben das Bild aller stehen, dort bekommt nur das Bett dieser Person seine Jahre
+async function preview(name, total, alive, grow) {
 	const { artists, songs, years } = await overview(name);
 	if (!alive()) return null;
 	if (!artists?.artists?.length && !songs?.recordings?.length) return null;
@@ -1409,8 +1474,9 @@ async function preview(name, total, alive) {
 	const perYear = Object.fromEntries((years?.listening_activity ?? []).map((y) => [y.time_range, y.listen_count]));
 	const range = Object.keys(perYear).sort();
 	while (range.length && !perYear[range[0]]) range.shift();
+	if (grow) grow(bed(name, perYear));
 	return [
-		personHero(name, p.topSongs, "", "Preview", false, range.length ? { layers: [{ title: name, first: true, values: range.map((y) => perYear[y] ?? 0) }], ticks: range.map((y, i) => [i, y]) } : {}),
+		grow ? h("h2", { className: "whose" }, name) : personHero(name, p.topSongs, "", "Preview", false, bed(name, perYear)),
 		h("section", {}, figures([total], [
 			songs && [num(songs.total_recording_count), plural(songs.total_recording_count, "track")],
 			artists && [num(artists.total_artist_count), plural(artists.total_artist_count, "artist")],
@@ -1551,7 +1617,7 @@ function artistPage(people, target, names, v) {
 // --- Vergleich ---------------------------------------------------------------
 
 // Ein Bild je Person nebeneinander, bei vielen in zwei Reihen. Bei zweien geht ihre Farbe darunter als Hintergrund weiter.
-function peopleBand(people) {
+function peopleBand(people, common) {
 	const n = people.length;
 	const root = getComputedStyle(document.documentElement);
 	const me = leader = {};
@@ -1560,9 +1626,10 @@ function peopleBand(people) {
 		halves[i] = part;
 		if (leader === me && halves[0] && halves[1]) repaint(...halves);
 	};
-	return css(h("div", { className: "band-row" }, people.map((p, i) =>
-		band(firstPhoto((p.topSongs ?? []).slice(0, 10), {}), { ...river(p.topSongs ?? []), colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, n === 2 && half(i), n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
+	const row = css(h("div", { className: "band-row" }, people.map((p, i) =>
+		band(firstPhoto((p.topSongs ?? []).slice(0, 10), {}), { ...(p.topSongs ? river(p.topSongs) : bed(p.name)), tone: p.color, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, n === 2 && half(i), n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
 	{ "--columns": n > 4 ? Math.ceil(n / 2) : n, "--narrow": n > 3 ? 2 : 1 });
+	return n === 2 && common ? dots(row, { kind: "meet", n: common, bands: [...row.children], tones: people.map((p) => p.color) }) : row;
 }
 
 // Wie viel zwei oder mehr Personen gemeinsam haben: jeder Balken sind alle Streams einer Person, und alle
@@ -1571,11 +1638,12 @@ function match(people, share, what, common, link) {
 	const length = 100 / (2 - share);
 	const start = 100 - length;
 	const shared = `${common.length === 1 ? what.slice(0, -1) : what} in common`;
+	const bars = people.map((p, i) => css(h("i"), { "--who": p.color, "margin-left": `${(start * i) / (people.length - 1)}%` }));
 	const few = share < 0.1 && common.length > 0; // "4%" sagt wenig, die Anzahl mehr
 	return h("div", { className: "match" },
 		h("p", {}, h("b", { textContent: few ? num(common.length) : percent(share) }), few ? ` ${shared}` : ` the same ${what}`),
-		css(h("div", { className: "bars", role: "img", ariaLabel: `${percent(share)} of the streams go to the same ${what}` },
-			people.map((p, i) => css(h("i"), { "--who": p.color, "margin-left": `${(start * i) / (people.length - 1)}%` })), share > 0 && h("span")),
+		css(dots(h("div", { className: "bars", role: "img", ariaLabel: `${percent(share)} of the streams go to the same ${what}` },
+			bars, share > 0 && h("span")), { kind: "match", n: sum(people.map((p) => p.total)), bars: people.map((p, i) => ({ el: bars[i], n: p.total, tone: p.color })), start: start / 100, both: (length - start) / 100 }),
 		{ "--length": `${length}%`, "--start": `${start}%`, "--both": `${length - start}%` }),
 		h("p", { className: "behind" }, few ? `${percent(share)} of the streams` : common.length ? `${num(common.length)} ${shared}` : `No ${what} in common yet`,
 			common.length > 0 && [", most played together: ", and(common.slice(0, 3).map(link))]));
@@ -1607,7 +1675,7 @@ function compare(people, names, v) {
 		return (item) => ({
 			...describe(item),
 			extra: h("span", { className: people.length > 3 ? "counts many" : "counts" }, item.counts.map((n, i) =>
-				css(h("span", {}, h("i"), h("b", { textContent: num(n) }), ` ${people[i].name}`), { "--who": people[i].color, "--part": `${(n / max) * 100}%` }))),
+				css(h("span", {}, bead(n, people[i].color), h("b", { textContent: num(n) }), ` ${people[i].name}`), { "--who": people[i].color, "--part": `${(n / max) * 100}%` }))),
 		});
 	};
 	// ein gemeinsamer Artist kommt ohne Schlüssel: der erste Name ist er selbst
@@ -1657,7 +1725,7 @@ function compare(people, names, v) {
 	];
 	neutral(); // hier gehören die Farben den Personen
 	return [
-		hero(peopleBand(people), [
+		hero(peopleBand(people, overlap(artists, people.map((p) => p.topArtists))), [
 			h("h1", { className: names.join("").length > 24 ? "long" : "" }, and(people.map((p) => css(who(p.name), { "--who": p.color })))),
 			h("p", { className: "tops" }, people.filter((p) => p.topSongs[0]).map(({ name, color, topSongs: [song] }) => css(h("span", {},
 				h("small", { textContent: `${name}’s most played song` }), navLink(href([name], { title: song.title, artist: song.artist }), {}, song.title), h("small", { textContent: song.artist })), { "--who": color }))),
@@ -1708,6 +1776,7 @@ function start() {
 	const picture = band(null, look, true);
 	input.addEventListener("input", () => {
 		flow.title = input.value.trim() || "Whose music?";
+		stir(picture);
 		picture.draw();
 	});
 	return [
@@ -1837,24 +1906,63 @@ async function show(full = false) {
 	document.title = names.length ? `${subject}${names.join(" & ")} – Listening stats` : "Listening stats";
 
 	if (!names.length) {
+		pile([]);
 		main.replaceChildren(...start().flat(Infinity).filter(Boolean));
 		return;
 	}
 
 	const progress = h("progress", { max: 1, value: 0, ariaLabel: "Loading" });
-	const text = h("p", { textContent: "Loading …" });
+	const text = h("p", { ariaLive: "off" }, h("span", { textContent: names.join(" & ") }), h("b", { textContent: "Loading …" }), h("small", { textContent: "\u00a0" }));
+	const spoken = h("p", { className: "spoken", role: "status" });
+	// Die Zahl fließt hoch, statt je Stapel zu springen. Balken und Punkte folgen ihr
+	const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	let gauge, ending;
+	const paint = () => {
+		const { count, name, total } = gauge;
+		gauge.number.textContent = num(count.value);
+		progress.value = total ? count.value / total : 0;
+		arriving(name, count.value, total);
+	};
+	const turn = (now) => {
+		if (!text.isConnected || calm) return;
+		gauge.count.step(Math.min(0.1, (now - gauge.at) / 1000), ending);
+		gauge.at = now;
+		if (gauge.count.value !== gauge.painted) paint();
+		gauge.painted = gauge.count.value;
+		requestAnimationFrame(turn);
+	};
 	const previews = h("div", { className: "page" });
 	const shown = new Set();
 	report = (name, n, total, waiting) => {
-		progress.value = total ? Math.min(1, n / total) : 0;
-		text.textContent = `${name}: ${num(n)} of ${streams(total ?? 0)} loaded${waiting ? " (short pause, ListenBrainz limit)" : ""}`;
+		const first = !gauge;
+		if (gauge?.name !== name) {
+			gauge = { name, count: flow(), number: h("b", { textContent: "0" }), rest: h("em"), note: h("small"), at: performance.now(), painted: 0 };
+			progress.value = 0;
+			text.replaceChildren(h("span", { textContent: `Loading ${name}` }), gauge.number, gauge.rest, gauge.note);
+		}
+		Object.assign(gauge, { total: total ?? 0, waiting });
+		gauge.count.update(n, gauge.total, Boolean(waiting), performance.now() / 1000);
+		gauge.rest.textContent = `of ${streams(gauge.total)} loaded`;
+		gauge.note.textContent = waiting ? "Short pause, ListenBrainz limit. The dots drift until it goes on." : "From today back into the past";
+		const step = `${name}: ${total ? Math.floor((n / total) * 4) * 25 : 0}% loaded`;
+		if (spoken.textContent !== step) spoken.textContent = step;
+		if (calm) [gauge.number.textContent, progress.value] = [num(n), total ? Math.min(1, n / total) : 0];
+		else if (first) requestAnimationFrame(turn);
+		arriving(name, gauge.count.value, gauge.total);
 		// Bei wenig Rest würde die Vorschau nur kurz aufblitzen
 		if (target || zeit || total - n < 5000 || !names.includes(name) || shown.has(name)) return;
 		shown.add(name);
-		preview(name, total, () => previews.isConnected)
+		preview(name, total, () => previews.isConnected, names.length > 1 && ((look) => {
+			const el = empty.querySelectorAll(".band")[names.indexOf(name)];
+			Object.assign(el.look, look);
+			el.draw();
+			const row = el.parentNode;
+			el.after(css(yearLine(look.years), Object.fromEntries([["left", "offsetLeft", "clientWidth"], ["top", "offsetTop", "clientHeight"], ["width", "offsetWidth", "clientWidth"], ["height", "offsetHeight", "clientHeight"]]
+				.map(([key, own, all]) => [key, `${(el[own] / row[all]) * 100}%`]))));
+		}))
 			.then((part) => {
 				if (!part || !previews.isConnected) return;
-				if (previews.firstChild === empty) previews.replaceChildren();
+				if (names.length < 2 && previews.firstChild === empty) previews.replaceChildren();
 				previews.append(...part.filter(Boolean));
 			})
 			.catch((err) => console.warn("No preview:", err));
@@ -1864,9 +1972,10 @@ async function show(full = false) {
 	let empty;
 	if (full || names.some((n) => !loaded.has(key(n)) || pending.includes(key(n)))) {
 		if (names.length > 1) neutral();
-		empty = h("div", { className: "hero" }, names.length > 1 ? peopleBand(names.map((name, i) => ({ name, color: color(i) }))) : band(null, { colors: palette(names[0]) }, true));
+		empty = h("div", { className: "hero" }, names.length > 1 ? peopleBand(names.map((name, i) => ({ name, color: color(i) }))) : band(null, { ...bed(names[0]), colors: palette(names[0]) }, true));
 		previews.append(empty);
-		main.replaceChildren(h("div", { className: "loading" }, text, progress), previews);
+		pile([]);
+		main.replaceChildren(h("div", { className: "loading" }, text, progress, spoken), previews);
 	}
 
 	const errors = [];
@@ -1876,6 +1985,12 @@ async function show(full = false) {
 		} catch (err) {
 			errors.push([name, err.message]);
 		}
+		if (current !== run) return;
+	}
+	if (gauge && !calm && !document.hidden) { // die Zahl kommt noch an, dann erst die Seite
+		ending = true;
+		previews.classList.add("done"); // erst gehen die Jahreszahlen, dann schwenkt der Fluss in die Richtung der Seite
+		await new Promise((r) => setTimeout(r, 480));
 		if (current !== run) return;
 	}
 
@@ -1891,12 +2006,14 @@ async function show(full = false) {
 	else if (target) page = artistPage(people, target, found, v);
 	else page = people.length > 1 ? compare(people, found, v) : profile(people[0], v);
 	chips(names, target); // jetzt ist die Uhr jeder Person bekannt
+	pile(people, v, target);
 	finder.parentNode.hidden = !people.length;
 	main.replaceChildren(...[
 		errors.map(([name, message]) => h("p", { className: "error", textContent: `${name}: ${message}` })),
 		offline.map((p) => h("p", { className: "error", textContent: `${p.name}: showing saved data. ${p.offline}` })),
 		page,
 	].flat(Infinity).filter(Boolean));
+	main.querySelector(".total, #leaderboard")?.append(h("small", { className: "per" }));
 	if (!had) return;
 	// Auf derselben Seite geht es mit der Tastatur im selben Abschnitt weiter, auf einer neuen bei der Überschrift
 	const near = had.closest("section[id]")?.id;

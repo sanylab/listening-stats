@@ -1,5 +1,5 @@
 // Berechnungen über den Ergebnissen von count() ("data"). Keine Anzeige, kein DOM.
-import { day, norm, onlySongs, period, rank } from "./stats.js?v=19";
+import { day, norm, onlySongs, period, rank } from "./stats.js?v=20";
 
 // Fortlaufende Nummer eines Kalendertags "YYYY-MM-DD": Date liest ihn als UTC, dort gibt es keine Zeitumstellung
 const number = (key) => Date.parse(key) / 86_400_000;
@@ -72,48 +72,6 @@ export function streaks(series, now = new Date()) {
 export function forgotten(all, now = new Date()) {
 	const limit = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90) / 1000;
 	return all.topSongs.filter((s) => s.count >= 10 && s.last < limit);
-}
-
-// Höchstens drei Sätze. Gewicht = Wert / Schwelle: je weiter darüber, desto auffälliger.
-export function sentences(data, bucketDays) {
-	const { total, weekdays, hours, topArtists, topSongs } = data;
-	if (bucketDays < 14 || total < 100) return [];
-	const found = [];
-	const notice = (value, threshold, text) => value >= threshold && found.push([value / threshold, text(Math.round(value * 100))]);
-	const share = (from, to) => hours.slice(from, to).reduce((a, b) => a + b, 0) / total;
-
-	// Gleichanteil 14 %. Unter 8 Wochen reicht ein einziger langer Abend für einen Ausreißer.
-	if (bucketDays >= 28) {
-		const most = Math.max(...weekdays);
-		const name = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][weekdays.indexOf(most)];
-		notice(most / total, bucketDays < 56 ? 0.25 : 0.2, (p) => `${name} is the biggest day: ${p}% of all streams`);
-	}
-	// Gleichanteil je 21 % (5 Stunden). Nachts schlafen die meisten, deshalb fällt schon ein Viertel auf.
-	const before = found.length;
-	notice(share(0, 5), 0.25, (p) => `Late nights: ${p}% of all streams are between 00:00 and 05:00`);
-	notice(share(5, 10), 0.3, (p) => `Early starts: ${p}% of all streams are between 05:00 and 10:00`);
-	// Gleichanteil 4 %, auf 14 wache Stunden verteilt 7 %. Nur ohne die beiden Sätze davor, sonst steht dasselbe zweimal da.
-	if (found.length === before) {
-		const most = Math.max(...hours);
-		const hour = (h) => `${String(h % 24).padStart(2, "0")}:00`;
-		const peak = hours.indexOf(most);
-		notice(most / total, 0.08, (p) => `Peak hour is ${hour(peak)} to ${hour(peak + 1)}: ${p}% of all streams`);
-	}
-	// Üblich sind für den Spitzenreiter unter 10 % (Artist) bzw. 1-2 % (Song)
-	const song = topSongs[0];
-	const repeat = song?.count >= 15 && song.count / total >= 0.05;
-	if (repeat) notice(song.count / total, 0.05, (p) => `“${song.title}” by ${song.artist} is on repeat: ${p}% of all streams`);
-	// Besteht der Artist fast nur aus diesem Song, sagt ein zweiter Satz nichts Neues
-	const [artist, second] = topArtists;
-	if (artist && !(repeat && song.artists.has(artist.key) && song.count >= 0.8 * artist.count)) {
-		if (artist.count / total >= 0.1) notice(artist.count / total, 0.1, (p) => `${artist.name} is on heavy rotation: ${p}% of all streams`);
-		// Über viele Jahre verteilt sich alles, dann zählt der Abstand zum Nächsten
-		else if (second && artist.count / total >= 0.05) notice(artist.count / second.count, 1.5, (p) => `${artist.name} is far ahead: ${(p / 100).toFixed(1)} times as many streams as ${second.name}`);
-	}
-	// Sieben von zehn Streams ein anderer Song: kaum Wiederholungen
-	notice(topSongs.length / total, 0.7, () => `A wide mix: ${topSongs.length.toLocaleString("en-GB")} different tracks in ${total.toLocaleString("en-GB")} streams`);
-
-	return found.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, text]) => text);
 }
 
 // Songs, die andere oft hören und own noch nie

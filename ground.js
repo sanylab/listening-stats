@@ -168,13 +168,22 @@ export function melt(boxes, width, height) {
 	});
 }
 
-// Die unterste Zeile von melt() für den Rest der Seite, ohne ihr Rauschen, das sonst senkrechte Linien zöge
+// Eine Kachel in den Farben der untersten Zeilen von melt() für den Rest der Seite. Mit eigenem Rauschen je Zeile:
+// Eine einzelne Zeile, nach unten gezogen, zeigte senkrechte Streifen.
 export function floorOf(ground) {
-	const el = Object.assign(document.createElement("canvas"), { width: 16, height: 1 });
-	const c = el.getContext("2d");
-	c.imageSmoothingQuality = "high";
-	c.drawImage(ground, 0, ground.height - 6, ground.width, 6, 0, 0, 16, 1);
-	return el;
+	const { width, height } = ground;
+	const rows = Math.min(8, height);
+	const { data } = ground.getContext("2d").getImageData(0, height - rows, width, rows);
+	const near = 4; // so viele Nachbarn links und rechts zählen mit, damit vom Rauschen oben nichts übrig bleibt
+	const colors = Array.from({ length: width }, (_, x) => {
+		const sum = [0, 0, 0];
+		let n = 0;
+		for (let px = Math.max(0, x - near); px <= Math.min(width - 1, x + near); px++) for (let y = 0; y < rows; y++, n++) {
+			for (let k = 0; k < 3; k++) sum[k] += data[(y * width + px) * 4 + k];
+		}
+		return sum.map((v) => linear(v / n / 255));
+	});
+	return grid(width, 64, (x) => colors[Math.floor(x * width)]);
 }
 
 // wie --edge in style.css
