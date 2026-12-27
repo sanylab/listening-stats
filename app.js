@@ -1,15 +1,15 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=18";
-import { RIM, clash, playInView } from "./clash.js?v=18";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=18";
-import { clearCache, load, overview, playingNow } from "./data.js?v=18";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=18";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=18";
-import { recapData, recapDialog } from "./recap.js?v=18";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=18";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=19";
+import { RIM, clash, playInView } from "./clash.js?v=19";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=19";
+import { clearCache, load, overview, playingNow } from "./data.js?v=19";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=19";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=19";
+import { recapData, recapDialog } from "./recap.js?v=19";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=19";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=18";
+} from "./stats.js?v=19";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
