@@ -56,7 +56,8 @@ const addSeries = (target, series) => {
 	for (const [bucket, n] of Object.entries(series)) target[bucket] = (target[bucket] ?? 0) + n;
 };
 
-// Zeiträume: "4w", "6m", "jahr", "2024" oder "" (alles) -> [von, bis) in Sekunden
+// Zeiträume: "4w", "6m", "jahr", "2024", "2026-03-01..2026-04-15" (letzter Tag zählt mit) oder "" (alles)
+// -> [von, bis) in Sekunden
 export function period(id, now = new Date()) {
 	const seconds = (date) => Math.floor(date.getTime() / 1000);
 	const y = now.getFullYear();
@@ -66,6 +67,14 @@ export function period(id, now = new Date()) {
 	if (id === "6m") return [seconds(new Date(y, m - 6, d + 1)), Infinity];
 	if (id === "jahr") return [seconds(new Date(y, 0, 1)), Infinity];
 	if (/^\d{4}$/.test(id)) return [seconds(new Date(Number(id), 0, 1)), seconds(new Date(Number(id) + 1, 0, 1))];
+	const range = /^(\d{4})-(\d\d)-(\d\d)\.\.(\d{4})-(\d\d)-(\d\d)$/.exec(id);
+	if (range) {
+		const [, y1, m1, d1, y2, m2, d2] = range.map(Number);
+		const from = seconds(new Date(y1, m1 - 1, d1));
+		const last = seconds(new Date(y2, m2 - 1, d2));
+		// Date rechnet den 30.2. still in den März um: nur gelten lassen, was unverändert zurückkommt
+		if (`${day(from)}..${day(last)}` === id && from <= last) return [from, seconds(new Date(y2, m2 - 1, d2 + 1))];
+	}
 	return [0, Infinity];
 }
 
