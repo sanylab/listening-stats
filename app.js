@@ -1,9 +1,9 @@
-import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=9";
-import { clearCache, load, overview, playingNow } from "./data.js?v=9";
+import { archiveUrl, dropWaiting, searchCover, searchGenre } from "./covers.js?v=10";
+import { clearCache, load, overview, playingNow } from "./data.js?v=10";
 import {
-	albumRows, artistParts, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
+	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=9";
+} from "./stats.js?v=10";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const TILES = 30;
@@ -301,8 +301,8 @@ const tip = document.getElementById("tip");
 const tipOff = () => {
 	tip.hidden = true;
 };
-function showTip(text, x, y) {
-	tip.textContent = text;
+function showTip(content, x, y) {
+	tip.replaceChildren(...[content].flat());
 	tip.hidden = false;
 	tip.style.left = `${Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2))}px`;
 	tip.style.top = `${Math.max(8, y - tip.offsetHeight - 6)}px`;
@@ -348,17 +348,50 @@ function chart(series, range, max, color) {
 	plot.style.setProperty("--bar", color);
 
 	let active;
-	const hide = () => {
+	const mark = (i) => {
 		active?.classList.remove("hover");
-		tip.hidden = true;
+		active = bars[i];
+		active?.classList.add("hover");
+	};
+	return frame(plot, range, top, mark, (b) => `${bucketName(b)}: ${streams(series[b] ?? 0)}`,
+		() => range.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])]));
+}
+
+// Verläufe mehrerer Personen übereinander, eine Linie pro Person
+function lineChart(people, range) {
+	const top = niceMax(Math.max(1, ...people.flatMap((p) => Object.values(p.series))));
+	const cross = svg("line", { y2: 100, class: "cross" });
+	const lines = people.map((p) => {
+		const points = range.map((b, i) => `${i + 0.5},${100 - ((p.series[b] ?? 0) / top) * 100}`);
+		// letzter Punkt doppelt: so ist auch ein einzelner Tag als Punkt zu sehen
+		const line = svg("path", { d: `M${[...points, points.at(-1)].join("L")}` });
+		line.style.stroke = p.color;
+		return line;
+	});
+	const plot = h("div", { className: "plot" }, svg("svg", { viewBox: `0 0 ${range.length} 100`, preserveAspectRatio: "none", "aria-hidden": "true" }, cross, ...lines));
+	const mark = (i) => {
+		cross.setAttribute("transform", `translate(${i + 0.5})`);
+		cross.classList.toggle("on", i >= 0);
+	};
+	const legend = h("div", { className: "values" }, people.map((p) => h("span", {}, dot(p.color), p.name)));
+	return [legend, frame(plot, range, top, mark,
+		(b) => [bucketName(b), ...people.map((p) => h("div", {}, dot(p.color), `${p.name}: ${num(p.series[b] ?? 0)}`))],
+		() => [["", ...people.map((p) => p.name)], ...range.filter((b) => people.some((p) => p.series[b])).reverse()
+			.map((b) => [bucketName(b), ...people.map((p) => num(p.series[b] ?? 0))])])];
+}
+
+// Rahmen eines Diagramms: Raster, Achse, Hinweis beim Zeigen und Tabelle.
+// mark(i) hebt die Stelle i hervor (-1 = keine), text(b) = Hinweis, rows() = Tabellenzeilen
+function frame(plot, range, top, mark, text, rows) {
+	const hide = () => {
+		mark(-1);
+		tipOff();
 	};
 	const point = (e) => {
 		const box = plot.getBoundingClientRect();
 		const i = Math.min(range.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * range.length)));
-		hide();
-		active = bars[i];
-		active.classList.add("hover");
-		showTip(`${bucketName(range[i])}: ${streams(series[range[i]] ?? 0)}`, e.clientX, box.top);
+		mark(i);
+		showTip(text(range[i]), e.clientX, box.top);
 	};
 	plot.addEventListener("pointermove", point);
 	plot.addEventListener("pointerdown", point);
@@ -372,7 +405,7 @@ function chart(series, range, max, color) {
 	}));
 	const grid = h("div", { className: "grid" }, h("span", { textContent: num(top) }), h("span", { textContent: top > 1 ? num(top / 2) : "" }));
 	return h("div", { className: "chart" }, h("div", { className: "area" }, grid, plot), axis,
-		table(() => range.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])])));
+		table(rows));
 }
 
 // Streams pro Tag: letzte 30 Tage und letzte 12 Monate. max = gemeinsamer Maßstab mehrerer Personen.
@@ -885,9 +918,9 @@ function artistPage(people, target, names, v) {
 // --- Vergleich ---------------------------------------------------------------
 
 function compare(people, names, v) {
-	const max = Math.max(1, ...people.flatMap((p) => Object.values(p.series)));
 	const artists = commonArtists(people);
 	const songs = commonSongs(people);
+	const albums = commonAlbums(people);
 	const winner = (firsts) => firsts.indexOf(Math.min(...firsts));
 	const firstCounts = people.map((_, i) => songs.filter((s) => winner(s.firsts) === i).length);
 
@@ -929,7 +962,7 @@ function compare(people, names, v) {
 			]),
 		))),
 		section(v.bucket === day ? "Streams per day" : "Streams per month",
-			people.map((p) => [h("h3", {}, dot(p.color), p.name), chart(p.series, v.range, max, p.color)])),
+			lineChart(people, v.range)),
 		clocks(people),
 		weekdays(people),
 		h("div", { className: "columns" },
@@ -945,6 +978,10 @@ function compare(people, names, v) {
 						values(s.counts),
 						h("small", {}, dot(people[winner(s.firsts)].color), `first: ${people[winner(s.firsts)].name} on ${date(s.firsts[winner(s.firsts)])}`),
 					))))),
+			section(`Albums in common (${num(albums.length)})`,
+				list(albums, (a) => h("li", {}, navLink(href(names, { album: a.title, artist: a.artist }), { className: "row" },
+					cover({ ...a, release: a.title, title: "" }, a.title, "small"),
+					h("span", { className: "name" }, h("span", {}, a.title, h("small", { textContent: a.artist })), values(a.counts)))))),
 		),
 		people.map(only),
 	];

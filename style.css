@@ -106,7 +106,7 @@ a.tile:hover .cover { filter: brightness(1.15); }
 a.tile:hover strong { text-decoration: underline; }
 
 /* Listen */
-.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 32px; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 0 32px; }
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { border-bottom: 1px solid var(--line); }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 4px; text-decoration: none; min-width: 0; }
@@ -130,6 +130,10 @@ a.row:hover { background: var(--card); }
 .plot.dense { gap: 0; }
 .plot.dense i { border-radius: 0; }
 .plot div.hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.plot svg { width: 100%; height: 100%; overflow: visible; }
+.plot path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.plot .cross { display: none; stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plot .cross.on { display: inline; }
 .axis { position: relative; height: 18px; margin-left: 44px; font-size: 11px; color: var(--muted); }
 .axis span { position: absolute; top: 2px; white-space: nowrap; }
 .meter { display: block; height: 4px; margin-top: 6px; border-radius: 2px; }

@@ -251,15 +251,18 @@ export function commonArtists(all) {
 	return sortShared(result);
 }
 
-// Songs, die alle gehört haben, mit dem ersten Play je Person
-export function commonSongs(all) {
+// Songs bzw. Alben, die alle gehört haben, mit dem ersten Play je Person
+export const commonSongs = (all) => common(all, "groups", "topSongs");
+export const commonAlbums = (all) => common(all, "albumGroups", "topAlbums");
+
+function common(all, groups, top) {
 	const result = [];
 	const used = new Set();
-	for (const song of all[0].topSongs) {
+	for (const song of all[0][top]) {
 		if (used.has(song)) continue;
-		const hits = all.map((d) => findByKeys(d, song.key, [...song.artists]));
+		const hits = all.map((d) => findByKeys(d, song.key, [...song.artists], d[groups], d[top]));
 		if (!hits.every(Boolean)) continue;
-		for (const e of all[0].groups.get(song.key)) if ([...e.artists].some((a) => hits[0].artists.has(a))) used.add(e);
+		for (const e of all[0][groups].get(song.key)) if ([...e.artists].some((a) => hits[0].artists.has(a))) used.add(e);
 		result.push({
 			title: song.title,
 			artist: song.artist,
