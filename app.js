@@ -1,14 +1,14 @@
-import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors } from "./art.js?v=15";
-import { RIM, clash, playInView } from "./clash.js?v=15";
-import { archiveUrl, dropWaiting, knownCover, large, largeArchive, searchCover, searchGenre } from "./covers.js?v=15";
-import { clearCache, load, overview, playingNow } from "./data.js?v=15";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=15";
-import { recapData, recapDialog } from "./recap.js?v=15";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=15";
+import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=16";
+import { RIM, clash, playInView } from "./clash.js?v=16";
+import { archiveUrl, dropWaiting, knownCover, large, largeArchive, searchCover, searchGenre } from "./covers.js?v=16";
+import { clearCache, load, overview, playingNow } from "./data.js?v=16";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=16";
+import { recapData, recapDialog } from "./recap.js?v=16";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=16";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=15";
+} from "./stats.js?v=16";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -66,6 +66,10 @@ const remember = (key, value) => {
 		return false;
 	}
 };
+
+const turn = Number(stored("palette") ?? Math.floor(Math.random() * 6)) || 0;
+usePalette(turn);
+remember("palette", turn + 1); // beim nächsten Besuch die nächste
 
 // --- Adresse -----------------------------------------------------------------
 
@@ -356,6 +360,9 @@ const visible = new IntersectionObserver((entries) => {
 		jobs.get(target)();
 	}
 }, { rootMargin: "200px" });
+
+// Bilder mit Schrift neu zeichnen, sobald sie geladen ist
+document.fonts.addEventListener("loadingdone", () => document.querySelectorAll("canvas").forEach((el) => el.draw?.()));
 
 // Zeitachse aller Bilder einer Seite: der gewählte Zeitraum, ab da, wo nennenswert gehört wurde
 let shownRange = [];
@@ -1254,8 +1261,10 @@ function openRecap(name) {
 // Streams über die Zeit: bei Monaten lassen sich stattdessen die letzten 30 Tage zeigen
 function timeline(p, v) {
 	const perDay = v.bucket === day;
+	const year = p.since ? buckets(p.since, Date.now() / 1000, month).slice(-12) : [];
 	const views = [
 		p.total > 0 && [perDay ? "Per day" : "Per month", perDay ? "Streams per day" : "Streams per month", chart(p.series, v.range)],
+		!perDay && year[0] !== v.range[0] && ["Last year", "Streams per month, last 12 months", chart(Object.fromEntries(valuesOf(lastYear(p.name).series, year).map((n, i) => [year[i], n])), year)],
 		!perDay && p.since && ["Last 30 days", "Streams per day, last 30 days", dayChart(30, lastYear(p.name).series, p.since)],
 	].filter((view) => view && view[2]);
 	if (!views.length) return null;
@@ -1838,7 +1847,7 @@ document.getElementById("forget").addEventListener("click", async () => {
 	await clearCache();
 	try {
 		// nur eigene Einträge: andere Seiten unter derselben Domain teilen sich den Speicher
-		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|uhr:|bilder$|favoriten$)/.test(key)) localStorage.removeItem(key);
+		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|uhr:|bilder$|palette$|favoriten$)/.test(key)) localStorage.removeItem(key);
 	} catch {}
 	location.replace(location.pathname); // lädt neu, damit auch nichts im Arbeitsspeicher bleibt
 });

@@ -1,10 +1,10 @@
 // Monats- und Jahresrückblick als Bild zum Speichern und Teilen.
-import { drawCover, palette, theme, tileColors } from "./art.js?v=15";
-import { drawRiver } from "./waves.js?v=15";
-import { streaks } from "./insights.js?v=15";
+import { drawCover, palette, theme, tileColors } from "./art.js?v=16";
+import { drawRiver } from "./waves.js?v=16";
+import { streaks } from "./insights.js?v=16";
 
 const ADDRESS = "sanylab.github.io/listening-stats";
-const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const SIZES = { story: [1080, 1920], square: [1080, 1080] };
 
 // data = count() für den Zeitraum, series = seine Tageswerte {"2026-12-01": Streams}

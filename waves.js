@@ -1,8 +1,8 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=15";
+import { contrast, css, rgb } from "./art.js?v=16";
 
-const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
 // Streams je Eintrag von range. series darf feiner sein (Tage, range in Monaten).

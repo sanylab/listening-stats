@@ -73,7 +73,7 @@ export function theme({ field, accent, bar = field }) {
 		"--line": tone(field.hue, s * 0.8, 0.065),
 		"--muted": tone(field.hue, s * 0.4, 0.4),
 		"--ink": tone(field.hue, s * 0.5, 0.88),
-		"--accent": tone(accent.hue, Math.min(0.9, accent.chroma * 1.6), 0.46),
+		"--accent": accent.color ?? tone(accent.hue, Math.min(0.9, accent.chroma * 1.6), 0.46),
 		"--bar": tone(bar.hue, strong, 0.19),
 		"--high": tone(bar.hue, strong, 0.5),
 	};
@@ -92,12 +92,25 @@ export function paint(colors, right) {
 	style.setProperty("--ground", right ? `linear-gradient(90deg, ${from} 42%, ${to} 58%)` : from);
 }
 
-// Farben ohne Cover hängen am Album: Songs vom selben Album gehören sichtbar zusammen.
-const PALETTES = [
-	["#4a1020", "#f0604a", "#f8c9b8"], ["#0c3d3b", "#4fb592", "#ecebac"], ["#2c1d55", "#a48df0", "#f8c8dc"], ["#4d2f06", "#eda625", "#fde7b8"], ["#11345a", "#5cb0ee", "#e3efc9"],
-	["#441347", "#e064b4", "#fbdc88"], ["#26370f", "#a9c83c", "#f6f2d2"], ["#4f1d0b", "#f5823f", "#a9dfda"], ["#23303b", "#90b9cc", "#f8b09d"], ["#07402e", "#35c67c", "#f8bccb"],
+// Farben ohne Cover: [dunkel, [Töne für die Kacheln], Hervorgehobenes]. Eine Palette gilt für die ganze Seite, bei jedem Besuch
+// ist die nächste dran. Hervorgehobenes soll auffallen, aber nicht stechen: nur mittlere Sättigung.
+export const PALETTES = [
+	["#12263a", ["#7fa9c9", "#98bbd5", "#6b98ba"], "#eda48c"], // Night
+	["#212226", ["#a3a5ac", "#b9bbc1", "#8f9199"], "#deb06a"], // Graphite
+	["#1c2a1e", ["#93b087", "#aac29e", "#7f9d74"], "#e2cc88"], // Moss
+	["#3a1a12", ["#d68d6f", "#e0a58b", "#c67c5e"], "#96cbbd"], // Clay
+	["#2e1a33", ["#b48bbf", "#c5a3ce", "#a47cb0"], "#e6c67e"], // Plum
+	["#1b1714", ["#d6c8b0", "#e2d7c4", "#c5b59a"], "#f27c60"], // Poster
 ];
-export const palette = (text) => PALETTES[[...text].reduce((a, c) => (a * 47 + c.codePointAt(0)) % 9973, 25) % PALETTES.length];
+let current = PALETTES[0];
+export const usePalette = (i) => {
+	current = PALETTES[i % PALETTES.length];
+};
+// Songs vom selben Album haben denselben Ton
+export const palette = (text) => {
+	const [dark, tones, light] = current;
+	return [dark, tones[[...text].reduce((a, c) => (a * 47 + c.codePointAt(0)) % 9973, 25) % tones.length], light];
+};
 // Dieselbe Dreiteilung (dunkel, kräftig, hell) aus einer einzigen Farbe, für die Personen im Vergleich
 export const shades = (hex) => {
 	const color = rgb(hex);
@@ -105,8 +118,8 @@ export const shades = (hex) => {
 	return [toHex(color.map((v) => v * 0.28)), hex, toHex(color.map((v) => v + (1 - v) * 0.75))];
 };
 export const tileColors = (colors) => {
-	const [field, bar, accent] = colors.map(rgb).map((color) => ({ hue: hueOf(color), chroma: chromaOf(color) }));
-	return { field, bar, accent: { ...accent, chroma: Math.max(0.45, accent.chroma * 1.5) } };
+	const [field, bar] = colors.map(rgb).map((color) => ({ hue: hueOf(color), chroma: chromaOf(color) }));
+	return { field, bar: { ...bar, chroma: bar.chroma * 0.55 }, accent: { color: rgb(colors[2]) } }; // Balken so ruhig wie die Kacheln
 };
 
 // --- Cover als Kopf ----------------------------------------------------------
