@@ -1,11 +1,12 @@
 // Berechnungen über den Ergebnissen von count() ("data"). Keine Anzeige, kein DOM.
-import { day, norm, onlySongs, period, rank } from "./stats.js?v=11";
+import { day, norm, onlySongs, period, rank } from "./stats.js?v=12";
 
 // Fortlaufende Nummer eines Kalendertags "YYYY-MM-DD": Date liest ihn als UTC, dort gibt es keine Zeitumstellung
 const number = (key) => Date.parse(key) / 86_400_000;
 const daysBetween = (from, to) => number(day(to)) - number(day(from));
 
-// Der gleich lange Zeitraum davor als [von, bis), null wenn die Historie nicht so weit reicht
+// Der gleich lange Zeitraum davor als [von, bis), null wenn die Historie nicht so weit reicht. Läuft der Zeitraum noch, endet auch der
+// Vergleich zur jetzigen Stunde: sonst stünde ein angebrochener Tag gegen einen ganzen.
 export function previousPeriod(id, oldest, now = new Date()) {
 	const [from, to] = period(id, now);
 	if (!from || oldest === undefined) return null;
@@ -26,6 +27,7 @@ export function previousPeriod(id, oldest, now = new Date()) {
 		if (days <= 0) return null;
 		start = before(days);
 	}
+	if (to > now / 1000) end = new Date(end - (23 - now.getHours()) * 3_600_000);
 	return day(oldest) > day(start / 1000) ? null : [start / 1000, end / 1000];
 }
 
@@ -84,12 +86,12 @@ export function sentences(data, bucketDays) {
 	if (bucketDays >= 28) {
 		const most = Math.max(...weekdays);
 		const name = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][weekdays.indexOf(most)];
-		notice(most / total, bucketDays < 56 ? 0.25 : 0.2, (p) => `${name} is the big music day: ${p}% of all streams`);
+		notice(most / total, bucketDays < 56 ? 0.25 : 0.2, (p) => `${name} is the biggest day: ${p}% of all streams`);
 	}
 	// Gleichanteil je 21 % (5 Stunden). Nachts schlafen die meisten, deshalb fällt schon ein Viertel auf.
 	const before = found.length;
-	notice(share(0, 5), 0.25, (p) => `Late nights: ${p}% of all streams are between midnight and 5 am`);
-	notice(share(5, 10), 0.3, (p) => `Early starts: ${p}% of all streams are between 5 and 10 am`);
+	notice(share(0, 5), 0.25, (p) => `Late nights: ${p}% of all streams are between 00:00 and 05:00`);
+	notice(share(5, 10), 0.3, (p) => `Early starts: ${p}% of all streams are between 05:00 and 10:00`);
 	// Gleichanteil 4 %, auf 14 wache Stunden verteilt 7 %. Nur ohne die beiden Sätze davor, sonst steht dasselbe zweimal da.
 	if (found.length === before) {
 		const most = Math.max(...hours);

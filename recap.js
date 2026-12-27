@@ -1,6 +1,6 @@
 // Monats- und Jahresrückblick als Bild zum Speichern und Teilen.
-import { drawCover, drawSound, palette, soundColors, theme } from "./art.js?v=11";
-import { streaks } from "./insights.js?v=11";
+import { drawCover, drawSound, palette, soundColors, theme } from "./art.js?v=12";
+import { streaks } from "./insights.js?v=12";
 
 const ADDRESS = "sanylab.github.io/listening-stats";
 const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
@@ -136,7 +136,7 @@ export function drawRecap(canvas, { data, title, name, format, image, colors }) 
 			text(count, x + wide, base, small, color.muted, { weight: 400, align: "right" });
 			const max = wide - 46 - measure(count, small, 400) - 20;
 			text(entry.title ?? entry.name, x + 46, base, size, color.ink, { weight: i ? 400 : 600, max });
-			if (entry.artist) text(entry.artist, x + 46, base + small + (i ? 0 : 10), i ? small : small + 4, color.muted, { weight: 400, max: wide - 46 });
+			if (entry.artist) text(entry.artist, x + 46, base + small + (i ? (story ? 0 : 5) : 10), i ? small : small + 4, color.muted, { weight: 400, max: wide - 46 });
 			c.fillStyle = color.line;
 			c.fillRect(x, at + h - 8, wide, 3);
 			c.fillStyle = i ? color.bar : color.high;
@@ -146,11 +146,11 @@ export function drawRecap(canvas, { data, title, name, format, image, colors }) 
 		return at;
 	};
 	if (story) {
-		const end = list("Top songs", songs, pad, head + 454, inner, [116, 76, 44, 33, 26]);
+		const end = list("Top tracks", songs, pad, head + 454, inner, [116, 76, 44, 33, 26]);
 		list("Top artists", artists, pad, end + 56, inner, [66, 52, 42, 33, 26]);
 	} else {
 		const wide = (inner - 48) / 2;
-		list("Top songs", songs, pad, head + 276, wide, [106, 80, 36, 30, 23]);
+		list("Top tracks", songs, pad, head + 276, wide, [106, 80, 36, 30, 23]);
 		list("Top artists", artists, pad + wide + 48, head + 276, wide, [106, 80, 36, 30, 23]);
 	}
 
@@ -197,6 +197,7 @@ export function recapDialog({ periods, dataFor, imageFor, name }) {
 
 	let file = null; // schon fertig beim Klick: Teilen geht nur direkt aus dem Klick heraus
 	let latest = 0;
+	let painted = 0; // das Bild ohne Cover kann später fertig werden als das mit
 	const render = async () => {
 		const run = ++latest;
 		const { id, title } = periods.find((p) => p.id === select.value);
@@ -209,9 +210,10 @@ export function recapDialog({ periods, dataFor, imageFor, name }) {
 			if (run !== latest) return;
 			const paint = (found) => {
 				drawRecap(canvas, { data, title, name: named.checked ? name : "", format: chosen, image: found?.img, colors: found?.colors });
-				canvas.ariaLabel = `Recap ${title}: ${num(data.streams)} streams${data.songs[0] ? `, top song ${data.songs[0].title} by ${data.songs[0].artist}` : ""}`;
+				canvas.ariaLabel = `Recap ${title}: ${num(data.streams)} ${data.streams === 1 ? "stream" : "streams"}${data.songs[0] ? `, top track ${data.songs[0].title} by ${data.songs[0].artist}` : ""}`;
+				const version = ++painted;
 				canvas.toBlob((blob) => {
-					if (run !== latest || !blob) return;
+					if (run !== latest || version !== painted || !blob) return;
 					file = new File([blob], `recap-${id}-${chosen}.png`, { type: "image/png" });
 					download.disabled = share.disabled = false;
 				}, "image/png");

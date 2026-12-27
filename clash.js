@@ -66,6 +66,7 @@ function bolt(side, size) {
 // Jeder Funke würfelt nach seinem Ende Form, Dauer und Pause neu. Ist die Uhr nicht im Bild, wartet er in `resting`.
 function spray(el, side, size, impact, resting) {
 	const again = () => spray(el, side, size, impact, resting);
+	if (!el.isConnected) return; // die Seite wurde gewechselt
 	if (!el.closest(".live")) return resting.add(again);
 	const fight = performance.now() - impact < 1900; // solange beide ringen, sprüht es stärker
 	const strength = size * (fight ? 1.3 : 1);
@@ -83,10 +84,11 @@ function spray(el, side, size, impact, resting) {
 }
 
 let clashes = 0;
-// Ein Viertel des Rings von Winkel `from` bis `to`, geteilt bei `cut`. ahead = Vorsprung der ersten Person (-1 bis 1, 0 = gleich).
+// Ein Viertel des Rings von Winkel `from` bis `to`, geteilt bei `cut`. ahead = Vorsprung der ersten Person (-1 bis 1, 0 = gleich),
+// silent = zu dieser Tageszeit hört niemand.
 // Es wird so gedreht und gespiegelt, dass der Gewinner von links nach rechts drückt. Beide Linien sitzen in einer gemeinsam
 // gedrehten Gruppe und das Viertel schneidet sie ab: So kann beim Drücken keine Farbe stehen bleiben.
-export function clash({ from, to, cut, ahead, colors, order, resting }) {
+export function clash({ from, to, cut, ahead, silent, colors, order, resting }) {
 	const tie = !ahead;
 	const direction = ahead < 0 ? -1 : 1;
 	const power = Math.min(1, Math.abs(ahead) / FULL);
@@ -119,7 +121,7 @@ export function clash({ from, to, cut, ahead, colors, order, resting }) {
 		atImpact(filled(svg("path", { class: "dent", d: dented(side, size, line, order * 2 + side) }), `${name}-head`))), { "--off": turn(side * (half + 3)) });
 
 	// Hört die andere Person zu dieser Zeit nie, gibt es keinen Zusammenstoß und keine Funken
-	const some = (count, side, size, color) => Array.from({ length: away < 1 ? 0 : count }, () =>
+	const some = (count, side, size, color) => Array.from({ length: silent || away < 1 ? 0 : count }, () =>
 		[css(svg("path", { class: "spark", d: flight(side, size), pathLength: 1 }), { stroke: lighter(color, 58) }), side, size]);
 	const sparks = tie ? [...some(5, -1, 0.85, won), ...some(5, 1, 0.85, lost)] : [...some(9, -1, 0.95 + 0.15 * power, won), ...some(3, 1, 0.6, lost)];
 	const glow = filled(svg("circle", { class: "glow", r: 18 + 6 * power }), "glow");

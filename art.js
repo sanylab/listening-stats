@@ -52,9 +52,11 @@ export function coverColors(data) {
 	const strongest = Math.max(...buckets.map((b) => b.force));
 	const others = buckets.filter((b) => apart(b) && b.force > 0.1 * strongest);
 	const accent = (others.length ? others : buckets).reduce((a, b) => (b.force > a.force ? b : a));
+	const strength = accent.chroma ? accent.force / accent.chroma : 0;
 	return {
 		field: { hue: field.hue, chroma: field.chroma / field.area },
-		accent: { hue: accent.hue, chroma: accent.chroma ? accent.force / accent.chroma : 0 },
+		// ein graues Cover gibt keine Farbe her, Hervorgehobenes soll trotzdem auffallen: dann Bernstein
+		accent: strength < 0.06 ? { hue: 40, chroma: 0.45 } : { hue: accent.hue, chroma: strength },
 		light: field.light / field.area,
 	};
 }

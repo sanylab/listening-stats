@@ -1,13 +1,13 @@
-import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=11";
-import { RIM, clash, playInView } from "./clash.js?v=11";
-import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=11";
-import { clearCache, load, overview, playingNow } from "./data.js?v=11";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=11";
-import { recapData, recapDialog } from "./recap.js?v=11";
+import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=12";
+import { RIM, clash, playInView } from "./clash.js?v=12";
+import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=12";
+import { clearCache, load, overview, playingNow } from "./data.js?v=12";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=12";
+import { recapData, recapDialog } from "./recap.js?v=12";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=11";
+} from "./stats.js?v=12";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -25,7 +25,8 @@ const css = (el, values) => {
 	return el;
 };
 const num = (n) => n.toLocaleString("en-GB");
-const streams = (n) => `${num(n)} ${n === 1 ? "stream" : "streams"}`;
+const plural = (n, word) => (n === 1 ? word : `${word}s`);
+const streams = (n) => `${num(n)} ${plural(n, "stream")}`;
 const minutes = (ms) => Math.round(ms / 60000);
 const percent = (part) => (part > 0 && part < 0.01 ? "<1%" : `${Math.round(part * 100)}%`);
 // "~" und Beschriftung, wenn Songlängen fehlen und geschätzt sind (siehe fillDurations)
@@ -68,8 +69,9 @@ const remember = (key, value) => {
 // --- Adresse -----------------------------------------------------------------
 
 // Alles steht hinter dem #: diesen Teil schickt der Browser nicht an den Webserver, Namen und Songs
-// landen also nicht in dessen Protokollen. Links mit ?u=… gehen weiter und werden umgeschrieben.
-if (location.search) history.replaceState(null, "", `${location.pathname}#${location.search.slice(1)}`);
+// landen also nicht in dessen Protokollen. Links mit ?u=… gehen weiter und werden umgeschrieben. Steht schon etwas hinter dem #,
+// hat nur ein anderer Dienst etwas angehängt (?fbclid=…).
+if (location.search) history.replaceState(null, "", location.pathname + (location.hash || `#${location.search.slice(1)}`));
 
 // Namen sind durch Kommas getrennt, deshalb wird die Adresse selbst zerlegt.
 // target: {title, artist} = Song-Seite, {album, artist} = Album-Seite, {artist} = Artist-Seite, null = Profil/Vergleich
@@ -133,6 +135,8 @@ const artistLinks = (names, artist) =>
 
 // --- Ausgeblendete Songs (pro Person, nur in diesem Browser) -----------------
 
+const NOT_SAVED = "Your browser blocks saving for this site, so this could not be saved.";
+
 const excludedKey = (name) => `ohne:${name.toLowerCase()}`;
 const excluded = (name) => {
 	try {
@@ -142,7 +146,7 @@ const excluded = (name) => {
 	}
 };
 function setExcluded(name, list) {
-	if (!remember(excludedKey(name), JSON.stringify(list))) alert("This browser does not allow saving here.");
+	if (!remember(excludedKey(name), JSON.stringify(list))) alert(NOT_SAVED);
 	counted.clear();
 	show();
 }
@@ -166,7 +170,7 @@ function star(name) {
 		title: on ? "Remove from favorites" : "Add to favorites",
 		onclick: () => {
 			const others = favorites().filter((n) => !same(name)(n));
-			if (!remember("favoriten", JSON.stringify(on ? others : [...others, name]))) alert("This browser does not allow saving here.");
+			if (!remember("favoriten", JSON.stringify(on ? others : [...others, name]))) alert(NOT_SAVED);
 			const { names, target } = route();
 			chips(names, target);
 		},
@@ -189,8 +193,14 @@ const nameField = () => h("input", { name: "name", ariaLabel: "ListenBrainz user
 function addPerson(e) {
 	e.preventDefault();
 	const names = chosen(e.target);
-	const name = e.target.elements.name.value.trim();
-	if (!name || names.some(same(name))) return;
+	const field = e.target.elements.name;
+	const name = field.value.trim();
+	if (!name) return;
+	if (names.some(same(name))) {
+		field.oninput = () => field.setCustomValidity("");
+		field.setCustomValidity(`${name} is already here.`);
+		return field.reportValidity();
+	}
 	e.target.reset();
 	go(href([...names, name], route().target));
 }
@@ -201,19 +211,20 @@ const loaded = new Map(); // name -> {rows, offline}
 const counted = new Map(); // name|Ausschnitt -> Ergebnis von count()
 let queue = Promise.resolve(); // nacheinander laden, wegen des Rate-Limits
 
-let pending = 0; // so viele Ladevorgänge laufen oder warten
+const pending = []; // Personen, die gerade laden oder darauf warten
 let report = () => {}; // Fortschritt für die gerade sichtbare Seite
 
 function fetchPerson(name, full) {
 	const key = name.toLowerCase();
+	if (!full && loaded.has(key) && !pending.includes(key)) return Promise.resolve(); // nicht hinter anderen anstellen
 	const run = async () => {
 		if (!full && loaded.has(key)) return;
 		const result = await load(name, (...progress) => report(name, ...progress), full);
 		loaded.set(key, { ...result, rows: fillDurations(result.rows) });
 		counted.clear();
 	};
-	pending++;
-	const next = queue.then(run).finally(() => pending--);
+	pending.push(key);
+	const next = queue.then(run).finally(() => pending.splice(pending.indexOf(key), 1));
 	queue = next.catch(() => {});
 	return next;
 }
@@ -306,7 +317,7 @@ function setExternal(on) {
 }
 const askExternal = () => choice === null && h("div", { className: "ask" },
 	h("p", { textContent: "Covers and genres come from Apple and the Internet Archive. They would see your IP address, and Apple the artists and tracks shown." }),
-	h("div", {}, h("button", { className: "loud", textContent: "Load covers", onclick: () => setExternal(true) }),
+	h("div", {}, h("button", { className: "loud", textContent: "Load covers and genres", onclick: () => setExternal(true) }),
 		h("button", { textContent: "Not now", onclick: () => setExternal(false) })));
 
 // Bild, das sich bei jeder neuen Größe selbst zeichnet
@@ -350,7 +361,7 @@ function cover(item, label, extra = "small") {
 	};
 	const image = (src, onerror) => h("img", { alt: "", onerror, onload: (e) => box.replaceChildren(e.target), src });
 	const search = async () => {
-		const url = await searchCover(item);
+		const url = external && await searchCover(item); // inzwischen vielleicht abgeschaltet
 		if (url && external) image(url, sound);
 		else sound();
 	};
@@ -382,7 +393,7 @@ async function photo(item) {
 	try {
 		if (item.cover) return await openPhoto(archiveUrl(item.cover, 500));
 	} catch {}
-	const url = await searchCover(item);
+	const url = external && await searchCover(item);
 	return url && openPhoto(large(url));
 }
 // Findet sich zum ersten Song kein Cover: das des nächsten, das ohne neue Suche bekannt ist. credit nennt dann, woher es stammt.
@@ -451,6 +462,16 @@ function showTip(content, x, y) {
 	tip.style.left = `${Math.min(innerWidth - tip.offsetWidth - 8, Math.max(8, x - tip.offsetWidth / 2))}px`;
 	tip.style.top = `${Math.max(8, y - tip.offsetHeight - 6)}px`;
 }
+// Mit dem Finger bleibt der Hinweis nach dem Antippen stehen, bis man woanders tippt oder scrollt
+let release = () => {};
+const onLeave = (el, hide) => el.addEventListener("pointerleave", (e) => {
+	if (e.pointerType === "touch") release = hide;
+	else hide();
+});
+for (const type of ["pointerdown", "scroll"]) addEventListener(type, () => {
+	release();
+	release = () => {};
+}, { capture: true, passive: true });
 
 // Eine runde Obergrenze für die Achse
 const niceMax = (n) => {
@@ -546,7 +567,7 @@ function trends(id, title, people, range) {
 				.map((b) => [bucketName(b), ...people.map((p) => text(p, b))])], relative ? "%" : ""));
 	};
 	const box = section(id, title, legend(people), body);
-	box.firstChild.append(switcher("Lines show", [["Streams", "Number of streams", false], ["Share of own streams", "Share of each person's own streams in this time range", true]], draw));
+	box.firstChild.append(switcher("Lines show", [["Streams", "Number of streams", false], ["Share of own streams", "Share of each person’s own streams in this time range", true]], draw));
 	return box;
 }
 
@@ -565,13 +586,12 @@ function frame(plot, range, top, mark, text, rows, unit = "") {
 	};
 	plot.addEventListener("pointermove", point);
 	plot.addEventListener("pointerdown", point);
-	plot.addEventListener("pointerleave", hide);
+	onLeave(plot, hide);
 
 	const axis = h("div", { className: "axis" }, axisTicks(range).map(([i, text]) => {
 		const label = h("span", { textContent: text });
 		if (range.length <= 31) css(label, { left: `${((i + 0.5) / range.length) * 100}%`, translate: "-50%" }); // mittig unter dem Balken
-		else if (i / range.length > 0.9) label.style.right = "0";
-		else label.style.left = `${(i / range.length) * 100}%`;
+		else label.style.left = `min(${(i / range.length) * 100}%, 100% - ${text.length}ch)`; // nicht über den Rand hinaus
 		return label;
 	}));
 	const grid = h("div", { className: "grid" }, h("span", { textContent: num(top) + unit }), h("span", { textContent: top > 1 ? num(top / 2) + unit : "" }));
@@ -614,15 +634,15 @@ function calendar(p, v) {
 		return css(el, { "--x": x + 1, "--y": y });
 	};
 	const dayOf = new Map();
-	const grid = h("div", { className: "calendar", role: "img", ariaLabel: `Streams per day in ${p.name}'s calendar` },
+	const grid = h("div", { className: "calendar", role: "img", ariaLabel: `Streams per day in ${p.name}’s calendar` },
 		[0, half].filter((x) => x < weeks).map((x) => [0, 2, 4].map((i) => place(h("span", { className: "weekday", textContent: WEEKDAYS[i] }), x - 1, i + 2, x > 0))),
 		days.map((b, i) => {
 			const x = column(i);
 			const cell = place(square(series[b] ?? 0), x, ((lead + i) % 7) + 2);
 			dayOf.set(cell, b);
-			// am rechten Rand wäre kein Platz für den Monatsnamen
+			// Am rechten Rand wäre kein Platz für den Monatsnamen. Am Ende der ersten Hälfte rückt er eine Woche weiter in die zweite.
 			const first = b.endsWith("-01") || (!i && !days.slice(0, 22).some((d) => d.endsWith("-01"))); // sonst stünde vorn lange kein Monat
-			return [first && (x < weeks - 1 || weeks < 3) && x !== half - 1 && place(h("span", { textContent: bucketName(b, { month: "short" }) }), x, 1), cell];
+			return [first && x < weeks - 1 && place(h("span", { textContent: bucketName(b, { month: "short" }) }), x === half - 1 ? half : x, 1), cell];
 		}));
 	css(grid, { "--weeks": weeks, "--half": half });
 	const point = (e) => {
@@ -633,7 +653,7 @@ function calendar(p, v) {
 	};
 	grid.addEventListener("pointermove", point);
 	grid.addEventListener("pointerdown", point);
-	grid.addEventListener("pointerleave", tipOff);
+	onLeave(grid, tipOff);
 
 	const legend = h("p", { className: "legend" }, "Streams per day",
 		[0, ...steps].map((n) => h("span", {}, square(n), n ? `${num(n)}+` : "0")));
@@ -687,7 +707,7 @@ const hourMarks = (start, size, content) => Array.from({ length: size }, (_, i) 
 	const show = (e) => showTip(content(start + i), e.clientX, e.clientY - 8);
 	group.addEventListener("pointermove", show);
 	group.addEventListener("pointerdown", show);
-	group.addEventListener("pointerleave", tipOff);
+	onLeave(group, tipOff);
 	return group;
 });
 const partShares = (p) => PARTS.map((_, i) => sum(p.hours.slice(i * 6, i * 6 + 6)) / Math.max(1, sum(p.hours)));
@@ -774,9 +794,9 @@ function together(people) {
 		const cut = from + (to - from) * (a + b ? a / (a + b) : 0.5);
 		const ahead = percent(a) === percent(b) ? 0 : a - b; // was gleich aussieht, gilt als gleich
 		// Die Zahlen stehen sich an der Trennstelle gegenüber, die Tageszeit genau darüber; nah am Ende des Viertels rückt alles herein
-		const centre = Math.min(to - 0.24, Math.max(from + 0.24, cut));
+		const centre = Math.min(to - 0.32, Math.max(from + 0.32, cut));
 		const rank = [ahead, -ahead].map((lead) => (lead > 0 ? "first" : lead < 0 ? "second" : ""));
-		return svg("g", {}, clash({ from, to, cut, ahead, colors: people.map((p) => p.color), order: q, resting }),
+		return svg("g", {}, clash({ from, to, cut, ahead, silent: !(a + b), colors: people.map((p) => p.color), order: q, resting }),
 			...[a, b].map((share, i) => colored(curved(percent(share), SHARES + (rank[i] === "first" ? 4 : 0), centre + (i ? 0.14 : -0.14), `person ${rank[i]}`), i)), curved(name, TITLES + 3, centre, "name"));
 	});
 
@@ -787,7 +807,7 @@ function together(people) {
 	if (!tie) peaks.forEach((hour, i) => colored(marks[hour], i).classList.add("best"));
 	const face = svg("svg", {
 		viewBox: "-232 -232 464 464", role: "img",
-		"aria-label": `Share of each person's own streams by time of day. ${people.map((p, i) => `${p.name}: most between ${hourName(peaks[i])} and ${hourName(peaks[i] + 1)}, ${PARTS.map((name, q) => `${name} ${percent(parts[i][q])}`).join(", ")}`).join(". ")}`,
+		"aria-label": `Share of each person’s own streams by time of day. ${people.map((p, i) => `${p.name}: most between ${hourName(peaks[i])} and ${hourName(peaks[i] + 1)}, ${PARTS.map((name, q) => `${name} ${percent(parts[i][q])}`).join(", ")}`).join(". ")}`,
 	}, ...fine, ...areas, ...edges, svg("circle", { r: INNER, class: "core" }), ...hands, ...rim,
 	label(0, -27, "", "peak hours"), ...peaks.map((hour, i) => colored(label(0, i ? 23 : -4, "middle", hourName(hour)), i)), ...marks);
 	playInView(face, resting);
@@ -983,7 +1003,11 @@ function list(items, row, step = 10) {
 		more.hidden = shown >= items.length;
 		left.textContent = `${num(items.length - shown)} left`;
 	};
-	more.onclick = extend;
+	more.onclick = () => {
+		const next = ol.children.length;
+		extend();
+		ol.children[next].querySelector("a")?.focus({ preventScroll: true }); // mit der Tastatur geht es bei den neuen Zeilen weiter
+	};
 	extend();
 	return h("div", {}, ol, more);
 }
@@ -1061,11 +1085,11 @@ function genres(p) {
 				h("span", { className: "chip" }, name, h("small", { textContent: `${Math.round((n / total) * 100)}%` })));
 			body.replaceChildren(
 				h("div", { className: "genres" }, chips),
-				h("small", { textContent: open ? `Looking up genres … ${artists.length - open} of ${artists.length} artists` : total ? "" : "No genres found." }),
+				h("small", { textContent: open ? `Looking up genres … ${artists.length - open} of ${artists.length} ${plural(artists.length, "artist")}` : total ? "" : "No genres found." }),
 			);
 		});
 	}
-	return section("genres", "Top genres", h("p", { className: "note", textContent: `Based on the top ${artists.length} artists, rough categories from iTunes.` }), body);
+	return section("genres", "Top genres", h("p", { className: "note", textContent: `Based on the top ${artists.length === 1 ? "artist" : `${artists.length} artists`}, rough categories from iTunes.` }), body);
 }
 
 // Kopf jeder Seite: das Bild führt, Text steht nie darauf. aside = Zahl rechts
@@ -1098,16 +1122,23 @@ const recentStreams = (name) => section("recent", "Recently played",
 			cover({ artist, release, title, cover: cover_ }, title), titled(title, artist),
 			h("small", { className: "n", textContent: ago(ts), title: new Date(ts * 1000).toLocaleString("en-GB") })))));
 
+// Gemerkt, damit beim Zurückgehen gleich alles so hoch ist wie vorher: sonst verrutscht die Stelle, an der man war.
+const playing = new Map();
 // "Läuft gerade", wird jede Minute erneuert, solange die Seite zu sehen ist
 function nowPlaying(name) {
 	const box = h("p", { className: "now", ariaLive: "off" });
+	const fill = () => {
+		const [, artist, title] = playing.get(name) ?? [];
+		box.replaceChildren(...(title ? [h("small", { textContent: "Playing now" }), navLink(href([name], { title, artist }, ""), {}, title), h("small", { textContent: artist })] : []));
+	};
 	const refresh = async () => {
 		if (!document.hidden) {
-			const [, artist, title] = (await playingNow(name).catch(() => undefined)) ?? [];
-			box.replaceChildren(...(title ? [h("small", { textContent: "Playing now" }), navLink(href([name], { title, artist }, ""), {}, title), h("small", { textContent: artist })] : []));
+			playing.set(name, await playingNow(name).catch(() => undefined));
+			fill();
 		}
 		setTimeout(() => box.isConnected && refresh(), 60_000);
 	};
+	fill();
 	refresh();
 	return box;
 }
@@ -1160,9 +1191,9 @@ function profile(p, v) {
 		p.total > 0 && h("section", { id: "numbers", tabIndex: -1, ariaLabel: "Numbers" }, figures(
 			[p.total, old && h("span", { className: "versus" }, versusOld((d) => d.total), ` vs. ${versus(v.zeit, before)}`)], [
 				[...played(p, p.total), versusOld((d) => d.ms)],
-				[num(p.topSongs.length), "tracks", versusOld((d) => d.topSongs.length)],
-				[num(p.topArtists.length), "artists", versusOld((d) => d.topArtists.length)],
-				[num(p.topAlbums.length), "albums", versusOld((d) => d.topAlbums.length)],
+				[num(p.topSongs.length), plural(p.topSongs.length, "track"), versusOld((d) => d.topSongs.length)],
+				[num(p.topArtists.length), plural(p.topArtists.length, "artist"), versusOld((d) => d.topArtists.length)],
+				[num(p.topAlbums.length), plural(p.topAlbums.length, "album"), versusOld((d) => d.topAlbums.length)],
 			], nowPlaying(p.name), sentences(p, days).map((text) => h("p", { textContent: `${text}.` })),
 			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`),
 			h("button", { textContent: "Create recap image", onclick: () => openRecap(p.name) }))),
@@ -1172,7 +1203,7 @@ function profile(p, v) {
 		genres(p),
 		fresh.songs.length + fresh.artists.length > 0 && section("discoveries", "New discoveries", h("p", { className: "note", textContent: "Streamed for the first time ever in this time range." }),
 			h("div", { className: "pair" }, block("Tracks", fresh.songs, songText(names)), block("Artists", fresh.artists, artistText))),
-		lost.length > 0 && section("forgotten", "Forgotten favorites", h("p", { className: "note", textContent: "Played at least 10 times, but not in the last 90 days." }),
+		lost.length > 0 && section("forgotten", "Forgotten favorites", h("p", { className: "note", textContent: "At least 10 streams, but none in the last 90 days." }),
 			// aus der ganzen Historie, deshalb Links ohne Zeitraum
 			list(lost, plain((s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }, ""), image: s,
 				extra: h("span", { className: "n" }, num(s.count), h("small", { textContent: `last ${date(s.last)}` })) })))),
@@ -1196,8 +1227,10 @@ function profile(p, v) {
 }
 
 // Während eine lange Historie lädt: die fertige Statistik von ListenBrainz, ohne Links und Minuten
-async function preview(name, total) {
+// alive() = wird noch darauf gewartet? Eine verspätete Vorschau darf die Farben der nächsten Seite nicht ändern.
+async function preview(name, total, alive) {
 	const { artists, songs, years } = await overview(name);
+	if (!alive()) return null;
 	if (!artists?.artists?.length && !songs?.recordings?.length) return null;
 	const p = {
 		topSongs: (songs?.recordings ?? []).map((s) => ({
@@ -1212,8 +1245,8 @@ async function preview(name, total) {
 	return [
 		personHero(name, p.topSongs, "", "Preview"),
 		h("section", {}, figures([total], [
-			songs && [num(songs.total_recording_count), "tracks"],
-			artists && [num(artists.total_artist_count), "artists"],
+			songs && [num(songs.total_recording_count), plural(songs.total_recording_count, "track")],
+			artists && [num(artists.total_artist_count), plural(artists.total_artist_count, "artist")],
 		], h("p", { textContent: "Exact numbers, minutes and all charts appear as soon as everything is loaded." }),
 		h("p", { className: "muted", textContent: `Preview with ListenBrainz statistics from ${date((artists ?? songs).last_updated)}` }))),
 		ranking("", "Top tracks", p.topSongs, (s) => ({ title: s.title, sub: s.artist, image: s })),
@@ -1252,7 +1285,7 @@ function songPage(people, song, names, v) {
 				dayCharts(recent[i], p.since, recent, hit, findSong(allTime(p.name), song.title, song.artist).last),
 				h("button", {
 					className: "plain",
-					textContent: people.length > 1 ? `Don't count for ${p.name}` : "Don't count this track",
+					textContent: people.length > 1 ? `Don’t count for ${p.name}` : "Don’t count this track",
 					title: "Applies to this person only, and only in this browser",
 					onclick: () => setExcluded(p.name, [...hidden, { key: hit.key, artists: [...hit.artists], label: `${hit.title} – ${hit.artist}` }]),
 				}),
@@ -1290,7 +1323,7 @@ function albumPage(people, target, names, v) {
 				return [
 					figures([hit.count], [
 						played(hit, hit.count),
-						[num(songs.length), "tracks"],
+						[num(songs.length), plural(songs.length, "track")],
 						[`#${num(hit.rank)}`, "among albums"],
 						[date(hit.first), "first streamed"],
 						[date(hit.last), "last streamed"],
@@ -1372,7 +1405,7 @@ function tips(p, people, names) {
 	const row = plain(({ song, from }) => ({ ...songText(names)(song), extra: h("span", { className: "n" }, num(song.count),
 		others.length > 1 && h("small", {}, dot(others[from].color), others[from].name)) }));
 	return own(people, p, h("div", {}, h("h3", {}, "For ", who(p.name)),
-		h("p", { className: "note", textContent: picks.length ? `${others.length > 1 ? "The others play" : `${others[0].name} plays`} these a lot, ${p.name} never did.` : "Nothing new found." }),
+		h("p", { className: "note", textContent: picks.length ? `${others.length > 1 ? "The others stream" : `${others[0].name} streams`} these a lot, ${p.name} never did.` : "Nothing new found." }),
 		picks.length > 0 && list(picks, row, 5)));
 }
 
@@ -1573,18 +1606,33 @@ finder.addEventListener("keydown", (e) => {
 const main = document.getElementById("main");
 let run = 0;
 
+// Der Fokus geht verloren, wenn neu gebaut wird, was ihn hatte. Dann bekommt ihn, was jetzt an seiner Stelle steht.
+const labelOf = (el) => el.ariaLabel ?? el.textContent;
+function refocus(had, boxes, otherwise) {
+	if (had.isConnected || document.activeElement !== document.body) return;
+	const twin = [...document.querySelectorAll(boxes)].find((el) => labelOf(el) === labelOf(had)) ?? otherwise;
+	twin?.focus({ preventScroll: true });
+}
+
 function chips(names, target) {
+	const had = document.activeElement;
 	document.getElementById("people").replaceChildren(...names.map((name, i) => css(h("span", { className: "chip" },
 		star(name),
 		who(name),
 		navLink(href(names.filter((n) => n !== name), target), { className: "remove", ariaLabel: `Remove ${name}`, title: "Remove" }, "✕"),
 	), names.length > 1 ? { "--who": color(i) } : {})));
 	document.querySelectorAll(".favorites").forEach(fillFavorites);
-	document.getElementById("open").hidden = !names.length || names.length >= MAX_PEOPLE;
+	const open = document.getElementById("open");
+	open.hidden = !names.length || names.length >= MAX_PEOPLE;
+	refocus(had, "#people :is(a, button), .favorites :is(a, button)", open);
 }
 
+let address; // der zuletzt gezeigten Seite
 async function show(full = false) {
 	const current = ++run;
+	const had = main.contains(document.activeElement) && document.activeElement;
+	const stay = address === location.hash;
+	address = location.hash;
 	const { names, target, zeit } = route();
 	chips(names, target);
 	document.querySelector(".brand").href = href(names); // zur Übersicht, die Personen bleiben ausgewählt
@@ -1608,11 +1656,11 @@ async function show(full = false) {
 	const shown = new Set();
 	report = (name, n, total, waiting) => {
 		progress.value = total ? Math.min(1, n / total) : 0;
-		text.textContent = `${name}: ${num(n)} of ${num(total ?? 0)} streams loaded${waiting ? " (short pause, ListenBrainz limit)" : ""}`;
+		text.textContent = `${name}: ${num(n)} of ${streams(total ?? 0)} loaded${waiting ? " (short pause, ListenBrainz limit)" : ""}`;
 		// Bei wenig Rest würde die Vorschau nur kurz aufblitzen
 		if (target || zeit || total - n < 5000 || !names.includes(name) || shown.has(name)) return;
 		shown.add(name);
-		preview(name, total)
+		preview(name, total, () => previews.isConnected)
 			.then((part) => {
 				if (!part || !previews.isConnected) return;
 				if (previews.firstChild === empty) previews.replaceChildren();
@@ -1623,7 +1671,7 @@ async function show(full = false) {
 	const key = (n) => n.toLowerCase();
 	// Bis zur Vorschau steht dort der Name, der Platz für den Kopf ist damit schon da
 	let empty;
-	if (full || pending || names.some((n) => !loaded.has(key(n)))) {
+	if (full || names.some((n) => !loaded.has(key(n)) || pending.includes(key(n)))) {
 		if (names.length > 1) neutral();
 		empty = h("div", { className: "hero" }, names.length > 1 ? peopleBand(names.map((name, i) => ({ name, color: color(i) }))) : band(null, soundOf({}, names[0]), true));
 		previews.append(empty);
@@ -1652,13 +1700,17 @@ async function show(full = false) {
 	else page = people.length > 1 ? compare(people, found, v) : profile(people[0], v);
 	chips(names, target); // jetzt ist die Uhr jeder Person bekannt
 	finder.parentNode.hidden = !people.length;
-	const picking = document.activeElement.matches("nav select"); // die Leiste wird neu gebaut, mit der Tastatur geht es dort weiter
 	main.replaceChildren(...[
 		errors.map(([name, message]) => h("p", { className: "error", textContent: `${name}: ${message}` })),
 		offline.map((p) => h("p", { className: "error", textContent: `${p.name}: showing saved data. ${p.offline}` })),
 		page,
 	].flat(Infinity).filter(Boolean));
-	if (picking) main.querySelector("nav select")?.focus({ preventScroll: true });
+	if (!had) return;
+	// Auf derselben Seite geht es mit der Tastatur im selben Abschnitt weiter, auf einer neuen bei der Überschrift
+	const near = had.closest("section[id]")?.id;
+	const heading = main.querySelector("h1");
+	if (heading) heading.tabIndex = -1;
+	refocus(had, had.matches("nav select") ? "nav select" : stay ? "main button" : "nothing", (stay && near && document.getElementById(near)) || heading);
 }
 
 document.querySelector("#add form").append(Object.assign(nameField(), { autofocus: true }), h("button", { className: "loud", textContent: "Add" }));
