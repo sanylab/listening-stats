@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=20";
+import { contrast, css, rgb } from "./art.js?v=21";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -46,6 +46,17 @@ export function dense(values, n) {
 		});
 	}
 	return line;
+}
+
+// Die Spitze der gezeichneten Linie: Punkt darauf und der stärkste Eintrag dort. Ohne klare Spitze nichts.
+export function summit(values, line) {
+	const top = Math.max(...line);
+	if (values.length < 3 || !(top > 1.5 * (sum(line) / line.length))) return null;
+	const point = line.indexOf(top);
+	const spot = (point / (line.length - 1)) * (values.length - 1);
+	const reach = Math.max(1, values.length * 0.04); // so weit verschiebt das Glätten die Spitze höchstens
+	const close = [...values.keys()].filter((i) => Math.abs(i - spot) <= reach);
+	return { point, index: close.reduce((best, i) => (values[i] > values[best] ? i : best)) };
 }
 
 const mix = (a, b, part) => a.map((v, i) => v + (b[i] - v) * part);
@@ -175,13 +186,15 @@ export function write(c, { layers, dates }) {
 }
 
 // Der Verlauf als Berg am unteren Rand, innen feine Linien wie Höhenschichten
-function mountain(c, values, width, height, high, color, fill) {
+// when(i) = Zeit zu values[i]: beschriftet Anfang, Ende und die Spitze, unten, weil oben oft der Name liegt.
+// ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
+function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
 	const n = Math.ceil(width / 2) + 1;
 	const line = dense(values, n);
 	const top = Math.max(...line);
 	const at = (i) => i * 2;
-	const curve = (part) => line.map((v) => height - 2 - (v / top) * high * part);
+	const curve = (part) => line.map((v) => height - 2 - (v / top) * rise * part);
 	area(c, curve(1), line.map(() => height + 4), at);
 	c.globalAlpha = fill;
 	c.fillStyle = color;
@@ -195,14 +208,55 @@ function mountain(c, values, width, height, high, color, fill) {
 		c.stroke();
 	}
 	c.globalAlpha = 1;
+	if (!when) return;
+	const size = Math.max(12, width * 0.034);
+	const high = size * 1.7;
+	const foot = height - 8 - high;
+	c.font = `600 ${size}px ${FONT}`;
+	c.textAlign = "center";
+	c.textBaseline = "alphabetic";
+	// Schild mit der Mitte möglichst bei x, aber ganz im Bild
+	const sign = (text, x, y, [ground, letters]) => {
+		const wide = c.measureText(text).width + size * 1.1;
+		const middle = Math.min(width - wide / 2 - 8, Math.max(wide / 2 + 8, x));
+		c.beginPath();
+		c.roundRect(middle - wide / 2, y, wide, high, high / 2);
+		c.fillStyle = ground;
+		c.fill();
+		c.fillStyle = letters;
+		c.fillText(text, middle, y + size * 1.19);
+	};
+	const peak = summit(values, line);
+	const last = values.length - 1;
+	if (last && peak?.index !== 0) sign(when(0), 0, foot, ink); // sonst stünde dieselbe Zeit zweimal da
+	if (last && peak?.index !== last) sign(when(last), width, foot, ink);
+	if (!peak) return;
+	const [x, y] = [Math.min(width - 9, Math.max(9, at(peak.point))), curve(1)[peak.point]];
+	const above = foot - high - 6; // eigene Zeile, damit es nie auf Anfang oder Ende liegt
+	c.strokeStyle = color;
+	c.lineWidth = 1.5;
+	c.setLineDash([3, 4]);
+	c.beginPath();
+	c.moveTo(x, y);
+	c.lineTo(x, above);
+	c.stroke();
+	c.setLineDash([]);
+	c.beginPath();
+	c.arc(x, y, Math.max(5, width * 0.014), 0, 7);
+	c.fillStyle = ink[1];
+	c.fill();
+	c.lineWidth = 2;
+	c.strokeStyle = ink[0];
+	c.stroke();
+	sign(when(peak.index), x, above, [ink[1], ink[2]]);
 }
 
 // Ersatz-Cover: klein nur der Verlauf, groß auch Artist und Name
-export function drawSleeve(c, { name, artist, values, colors }, width, height) {
+export function drawSleeve(c, { name, artist, values, colors, when }, width, height) {
 	c.fillStyle = colors[1];
 	c.fillRect(0, 0, width, height);
 	if (width < 100) return mountain(c, values, width, height, height * 0.72, colors[0], 0.35);
-	mountain(c, values, width, height, height * 0.46, colors[0], 0.16);
+	mountain(c, values, width, height, height * 0.46, colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 	const edge = width * 0.075;
 	const inner = width - 2 * edge;
 	c.fillStyle = colors[0];
@@ -235,12 +289,12 @@ export function drawSleeve(c, { name, artist, values, colors }, width, height) {
 }
 
 // Durchscheinend über einem echten Cover
-export function drawTrace(c, values, width, height) {
+export function drawTrace(c, values, width, height, when) {
 	if (!values.some(Boolean)) return;
 	const shade = c.createLinearGradient(0, height * 0.5, 0, height);
 	shade.addColorStop(0, "rgb(0 0 0 / 0)");
 	shade.addColorStop(1, "rgb(0 0 0 / 0.45)"); // auch auf weißen Covern bleibt die Linie zu sehen
 	c.fillStyle = shade;
 	c.fillRect(0, height * 0.5, width, height * 0.5);
-	mountain(c, values, width, height, height * 0.36, "#fff", 0.22);
+	mountain(c, values, width, height, height * 0.36, "#fff", 0.22, when, ["rgb(0 0 0 / 0.72)", "#fff", "#111"]);
 }

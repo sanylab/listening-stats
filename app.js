@@ -1,17 +1,17 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=20";
-import { RIM, clash, playInView } from "./clash.js?v=20";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=20";
-import { clearCache, load, overview, playingNow } from "./data.js?v=20";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=20";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=20";
-import { flow } from "./count.js?v=20";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=20";
-import { recapData, recapDialog } from "./recap.js?v=20";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=20";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=21";
+import { RIM, clash, playInView } from "./clash.js?v=21";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=21";
+import { clearCache, load, overview, playingNow } from "./data.js?v=21";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=21";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=21";
+import { flow } from "./count.js?v=21";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=21";
+import { recapData, recapDialog } from "./recap.js?v=21";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=21";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=20";
+} from "./stats.js?v=21";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -450,9 +450,11 @@ function cover(item, label, extra = "small") {
 	box.setAttribute("aria-hidden", "true");
 	const range = item.range ?? shownRange;
 	const big = extra === "big";
+	// Wann am meisten gehört: nur auf dem großen Cover, die kleinen versteht man dann mit
+	const when = big ? (i) => bucketName(range[i], range[i].length > 7 ? { day: "numeric", month: "short" } : undefined) : undefined;
 	const sleeve = () => {
 		if (box.firstChild) return;
-		const picture = { name: label, artist: item.artist !== label && item.artist, values: valuesIn(item, range), colors: colorsOf(item, label) };
+		const picture = { name: label, artist: item.artist !== label && item.artist, values: valuesIn(item, range), colors: colorsOf(item, label), when };
 		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
 		box.append(canvas("", (c, width, height) => drawSleeve(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
@@ -461,7 +463,7 @@ function cover(item, label, extra = "small") {
 		resolve(true);
 		if (box.querySelector("img")?.naturalWidth > e.target.naturalWidth) return;
 		box.replaceChildren(e.target);
-		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height)));
+		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height, when)));
 	}, src }));
 	const sharp = async (urls) => {
 		for (const url of urls) if (await image(url)) return;
