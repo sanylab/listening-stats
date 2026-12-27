@@ -1,4 +1,5 @@
 import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=11";
+import { RIM, clash, playInView } from "./clash.js?v=11";
 import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=11";
 import { clearCache, load, overview, playingNow } from "./data.js?v=11";
 import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=11";
@@ -668,8 +669,8 @@ const curved = (content, r, angle, name) => {
 	return svg("g", {}, svg("path", { id, d: path }), svg("text", { class: `curved ${name}` }, svg("textPath", { href: `#${id}`, startOffset: "50%" }, content)));
 };
 
-// Maße der Uhren: Innenkreis, längster Ausschlag, Stundenzahlen, Außenlinie, Prozente, Tageszeiten
-const [INNER, LENGTH, NUMBERS, RIM, SHARES, TITLES] = [56, 72, 150, 177, 191, 214];
+// Maße der Uhren: Innenkreis, längster Ausschlag, Stundenzahlen, Prozente, Tageszeiten (Außenlinie: RIM)
+const [INNER, LENGTH, NUMBERS, SHARES, TITLES] = [56, 72, 150, 191, 214];
 
 // Balken der stärksten Stunde bis zum Rand des Rings
 const hand = (angle, r) => {
@@ -764,26 +765,19 @@ function together(people) {
 	const areas = curves.map((curve, i) => colored(svg("g", {}, svg("path", { d: ringPath(curve) + ringPath(low), class: "more" }), partly(curve, 0.33), partly(curve, 0.66)), i));
 	const edges = curves.map((curve, i) => colored(svg("path", { d: ringPath(curve), class: "edge" }), i)); // über beiden Flächen, sonst wäre eine Linie stellenweise halb verdeckt
 
-	// Außenlinie: je Tageszeit im Verhältnis der beiden geteilt. Wer vorn liegt, drückt an der Trennstelle als Spitze in die andere Farbe
+	// Außenlinie: je Tageszeit im Verhältnis der beiden geteilt, an der Trennstelle prallen beide Linien zusammen
 	const parts = people.map(partShares);
+	const resting = new Set(); // Funken, die warten, bis die Uhr wieder im Bild ist
 	const rim = PARTS.map((name, q) => {
 		const [from, to] = [q * 6 * step + 0.04, (q + 1) * 6 * step - 0.04];
 		const [a, b] = parts.map((list) => list[q]);
 		const cut = from + (to - from) * (a + b ? a / (a + b) : 0.5);
-		const [cx, cy] = polar(RIM, cut);
-		const group = svg("g", {}, ...[[from, cut - 0.015], [cut + 0.015, to]].map(([x, y], i) => (y > x ? colored(svg("path", { d: arc(RIM, x, y), class: "part" }), i) : "")));
-		if (percent(a) === percent(b)) group.append(svg("circle", { cx, cy, r: 3, class: "even" }));
-		else {
-			const [first, turn] = a > b ? [0, 1] : [1, -1];
-			const back = Math.min(0.32, first ? to - cut : cut - from);
-			const side = (sign) => Array.from({ length: 15 }, (_, k) => point(RIM + sign * (1.2 + 4.3 * (k / 14) ** 2), cut - turn * back * (1 - k / 14)));
-			group.append(colored(svg("g", { class: "push" }, ...[15, 12, 9.5, 7.5, 5.5].map((r) => svg("circle", { cx, cy, r })),
-				svg("path", { d: `M${[...side(1), point(RIM, cut + turn * 0.05), ...side(-1).reverse()].join("L")}Z` })), first));
-		}
+		const ahead = percent(a) === percent(b) ? 0 : a - b; // was gleich aussieht, gilt als gleich
 		// Die Zahlen stehen sich an der Trennstelle gegenüber, die Tageszeit genau darüber; nah am Ende des Viertels rückt alles herein
 		const centre = Math.min(to - 0.24, Math.max(from + 0.24, cut));
-		group.append(...[a, b].map((share, i) => colored(curved(percent(share), SHARES, centre + (i ? 0.14 : -0.14), share >= Math.max(a, b) ? "person lead" : "person"), i)), curved(name, TITLES, centre, "name"));
-		return group;
+		const rank = [ahead, -ahead].map((lead) => (lead > 0 ? "first" : lead < 0 ? "second" : ""));
+		return svg("g", {}, clash({ from, to, cut, ahead, colors: people.map((p) => p.color), order: q, resting }),
+			...[a, b].map((share, i) => colored(curved(percent(share), SHARES + (rank[i] === "first" ? 4 : 0), centre + (i ? 0.14 : -0.14), `person ${rank[i]}`), i)), curved(name, TITLES + 3, centre, "name"));
 	});
 
 	const peaks = shares.map((list) => list.indexOf(Math.max(...list)));
@@ -791,11 +785,13 @@ function together(people) {
 	const hands = peaks.map((hour, i) => colored(hand((hour + 0.5) * step + (tie ? (i ? 0.055 : -0.055) : 0), radius(shares[i][hour])), i));
 	const marks = hourMarks(0, 24, (hour) => [span(hour), ...people.map((p, i) => h("div", {}, dot(p.color), `${p.name}: ${fineShare(shares[i][hour])}, ${streams(p.hours[hour])}`))]);
 	if (!tie) peaks.forEach((hour, i) => colored(marks[hour], i).classList.add("best"));
-	return h("div", { className: "clock both" }, svg("svg", {
-		viewBox: "-228 -228 456 456", role: "img",
+	const face = svg("svg", {
+		viewBox: "-232 -232 464 464", role: "img",
 		"aria-label": `Share of each person's own streams by time of day. ${people.map((p, i) => `${p.name}: most between ${hourName(peaks[i])} and ${hourName(peaks[i] + 1)}, ${PARTS.map((name, q) => `${name} ${percent(parts[i][q])}`).join(", ")}`).join(". ")}`,
 	}, ...fine, ...areas, ...edges, svg("circle", { r: INNER, class: "core" }), ...hands, ...rim,
-	label(0, -27, "", "peak hours"), ...peaks.map((hour, i) => colored(label(0, i ? 23 : -4, "middle", hourName(hour)), i)), ...marks));
+	label(0, -27, "", "peak hours"), ...peaks.map((hour, i) => colored(label(0, i ? 23 : -4, "middle", hourName(hour)), i)), ...marks);
+	playInView(face, resting);
+	return h("div", { className: "clock both" }, face);
 }
 
 const hoursTable = (people, cell) => table(() => [...(people.length > 1 ? [["", ...people.map((p) => p.name)]] : []),
