@@ -1,4 +1,4 @@
-// Farben und Bilder ohne fremde Dateien: Farbtöne aus einem Cover und der Cover-Kopf.
+// Farben der Seite, auch aus einem Cover. Das Cover im Kopf zeichnet ground.js.
 // Was ohne Cover an dessen Stelle steht, zeichnet waves.js.
 
 // --- Farben (Werte von 0 bis 1) ----------------------------------------------
@@ -37,7 +37,7 @@ const hueOf = ([r, g, b]) => {
 
 // data = Bildpunkte [r, g, b, a, …] -> zwei Farbtöne: der mit der größten Fläche und der kräftigste daneben
 export function coverColors(data) {
-	const buckets = Array.from({ length: 24 }, (_, i) => ({ hue: i * 15 + 7.5, area: 0, chroma: 0, force: 0, light: 0 }));
+	const buckets = Array.from({ length: 24 }, (_, i) => ({ hue: i * 15 + 7.5, area: 0, chroma: 0, force: 0 }));
 	for (let i = 0; i < data.length; i += 4) {
 		const color = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255];
 		const chroma = chromaOf(color);
@@ -45,7 +45,6 @@ export function coverColors(data) {
 		bucket.area++;
 		bucket.chroma += chroma;
 		bucket.force += chroma * chroma; // kräftige Punkte zählen mehr als viele blasse
-		bucket.light += Math.max(...color);
 	}
 	const field = buckets.reduce((a, b) => (b.area > a.area ? b : a));
 	const apart = (b) => Math.abs(((b.hue - field.hue + 540) % 360) - 180) >= 30;
@@ -57,7 +56,6 @@ export function coverColors(data) {
 		field: { hue: field.hue, chroma: field.chroma / field.area },
 		// ein graues Cover gibt keine Farbe her, Hervorgehobenes soll trotzdem auffallen: dann Bernstein
 		accent: strength < 0.06 ? { hue: 40, chroma: 0.45 } : { hue: accent.hue, chroma: strength },
-		light: field.light / field.area,
 	};
 }
 
@@ -121,24 +119,6 @@ export const tileColors = (colors) => {
 	const [field, bar] = colors.map(rgb).map((color) => ({ hue: hueOf(color), chroma: chromaOf(color) }));
 	return { field, bar: { ...bar, chroma: bar.chroma * 0.55 }, accent: { color: rgb(colors[2]) } }; // Balken so ruhig wie die Kacheln
 };
-
-// --- Cover als Kopf ----------------------------------------------------------
-
-// Das Cover steht scharf da, seine Randpixel laufen in Streifen bis zu den Rändern weiter.
-// place: 0 = links, 0.5 = Mitte, 1 = rechts, ohne = bündig mit dem Text der Seite. light = Helligkeit des Covers.
-export function drawCover(c, image, width, height, light, place) {
-	const side = Math.min(height, width);
-	const [w, h] = [image.naturalWidth, image.naturalHeight];
-	const x = place === undefined ? Math.min(width - side, pageEdge(width)) : (width - side) * place;
-	c.drawImage(image, 1, 0, 1, h, 0, 0, x, height);
-	c.drawImage(image, w - 2, 0, 1, h, x + side, 0, width - x - side, height);
-	c.fillStyle = `rgb(0 0 0 / ${0.35 + 0.4 * light})`; // helle Cover stärker abdunkeln, sonst blendet der Streifen
-	c.fillRect(0, 0, width, height);
-	const crop = w * (side / height); // schmaler als hoch: Mitte zeigen statt verzerren
-	c.drawImage(image, (w - crop) / 2, 0, crop, h, x, 0, side, height);
-}
-// wie --edge in style.css
-const pageEdge = (width) => Math.max(width <= 620 ? 16 : 20, (width - 1120) / 2);
 
 // --- Kurve einer Uhr ---------------------------------------------------------
 

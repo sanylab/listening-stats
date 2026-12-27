@@ -1,14 +1,15 @@
-import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=17";
-import { RIM, clash, playInView } from "./clash.js?v=17";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=17";
-import { clearCache, load, overview, playingNow } from "./data.js?v=17";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=17";
-import { recapData, recapDialog } from "./recap.js?v=17";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=17";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=18";
+import { RIM, clash, playInView } from "./clash.js?v=18";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=18";
+import { clearCache, load, overview, playingNow } from "./data.js?v=18";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=18";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=18";
+import { recapData, recapDialog } from "./recap.js?v=18";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=18";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=17";
+} from "./stats.js?v=18";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -403,10 +404,36 @@ const river = (songs, range = shownRange) => {
 const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
 const valuesIn = (item, range) => valuesOf(typeof item.series === "function" ? item.series() : item.series, range);
 const pageColors = () => ["--page", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
-function repaint(colors, right) {
-	paint(colors, right);
+// parts = [{colors, el, place}], bei zwei Personen zwei. el ist der Kopf mit dem Cover: hat jeder Teil eins, laufen sie in die Seite aus.
+let heads = [];
+function repaint(...parts) {
+	paint(...parts.map((part) => part.colors));
 	document.querySelectorAll(".cover canvas:not(.trace)").forEach((el) => el.draw());
+	heads = parts.every((part) => part.colors.pixels) ? parts : [];
+	document.documentElement.classList.toggle("melted", heads.length > 0);
+	drape();
+	for (const { el } of parts) el?.draw();
 }
+let draped = [];
+function drape() {
+	if (!heads.length || heads.some(({ el }) => !el.clientWidth)) return; // noch nicht auf der Seite, dann meldet sich resized
+	const page = document.documentElement;
+	const boxes = heads.map(({ el, colors, place }) => {
+		const { left, top, width, height } = el.getBoundingClientRect();
+		const box = coverBox(width, height, place);
+		return { data: colors.pixels, x: left + box.x, y: top + scrollY, width: box.width, height };
+	});
+	const width = page.clientWidth;
+	const now = [width, ...boxes.flatMap(Object.values)];
+	if (now.length === draped.length && now.every((value, i) => value === draped[i])) return;
+	draped = now;
+	const height = Math.max(...boxes.map((box) => box.y + box.height)) + 1000;
+	const ground = melt(boxes, width, height);
+	page.style.setProperty("--melt", `url(${ground.toDataURL()})`);
+	page.style.setProperty("--fall", `${height}px`);
+	page.style.setProperty("--floor", `url(${floorOf(ground).toDataURL()})`); // so geht es bis zum Ende der Seite weiter
+}
+resized.observe(Object.assign(document.querySelector("header"), { draw: drape })); // wird sie höher, rutscht das Cover
 
 // Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
 function cover(item, label, extra = "small") {
@@ -458,7 +485,8 @@ async function openPhoto(url) {
 		await img.decode();
 		const c = h("canvas", { width: 48, height: 48 }).getContext("2d", { willReadFrequently: true });
 		c.drawImage(img, 0, 0, 48, 48);
-		photos.set(url, { img, colors: coverColors(c.getImageData(0, 0, 48, 48).data) });
+		const pixels = c.getImageData(0, 0, 48, 48).data;
+		photos.set(url, { img, colors: { ...coverColors(pixels), pixels } });
 	}
 	return photos.get(url);
 }
@@ -519,22 +547,26 @@ async function* firstPhoto([song, ...others], credit) {
 let leader; // das Bild, von dem die Seite gerade ihre Farben hat
 const neutral = () => {
 	leader = null;
-	repaint(NEUTRAL);
+	repaint({ colors: NEUTRAL });
 };
 
 // Bild über die ganze Breite: sofort der Fluss, das Cover ersetzt ihn, sobald es da ist.
-// picture = photo() oder firstPhoto(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an (oder eine Funktion, die sie bekommt), place siehe drawCover()
+// picture = photo() oder firstPhoto(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an (oder eine Funktion, die sie samt Bild bekommt), place siehe coverBox()
 function band(picture, look, tint, place) {
 	let found;
-	const el = canvas("band", (c, width, height) =>
-		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawRiver(c, look, width, height));
-	const use = typeof tint === "function" ? tint : (colors) => leader === el && repaint(colors);
+	const el = canvas("band", (c, width, height) => {
+		const melted = heads.some((head) => head.el === el);
+		if (melted) drape();
+		if (found) drawCover(c, found, width, height, place, melted);
+		else drawRiver(c, look, width, height);
+	});
+	const use = typeof tint === "function" ? tint : (part) => leader === el && repaint(part);
 	if (tint === true) leader = el;
-	if (tint) use(tileColors(look.colors));
+	if (tint) use({ colors: tileColors(look.colors), el, place });
 	(async () => {
 		for await (found of picture ?? []) {
-			el.draw();
-			if (tint) use(found.colors);
+			if (tint !== true || leader !== el) el.draw(); // sonst zeichnet repaint()
+			if (tint) use({ colors: found.colors, el, place });
 		}
 	})().catch((err) => console.warn("No cover:", err.message));
 	return el;
@@ -1087,10 +1119,16 @@ function bar(people, zeit, content, back) {
 	}, { rootMargin: "-25% 0px -74% 0px" });
 	for (const el of buttons.keys()) spy.observe(el);
 	const links = people.map((p) => css(navLink(href([p.name]), { className: "who", title: p.name }, dial(p.name), h("span", { textContent: p.name })), names.length > 1 ? { "--who": p.color } : {}));
-	return h("nav", { ariaLabel: "This page" },
+	const nav = h("nav", { ariaLabel: "This page" },
 		h("div", { className: names.length > 1 ? "people many" : "people" }, back && navLink(href(names), { className: "back", ariaLabel: names.length > 1 ? "Back to comparison" : "Back to profile" }, "←"), links),
 		row, periodPicker(names, zeit));
+	stuck.observe(nav);
+	return nav;
 }
+// Auf dem Cover-Grund ist die Leiste durchsichtig, bis sie oben klebt und Text unter ihr durchläuft
+const stuck = new IntersectionObserver((entries) => {
+	for (const { target, intersectionRatio, boundingClientRect } of entries) target.classList.toggle("stuck", intersectionRatio < 1 && boundingClientRect.top <= 0);
+}, { rootMargin: "-1px 0px 0px", threshold: [0, 1] });
 
 // Liste mit "See more"
 function list(items, row, step = 10) {
@@ -1518,8 +1556,8 @@ function peopleBand(people) {
 	const root = getComputedStyle(document.documentElement);
 	const me = leader = {};
 	const halves = [];
-	const half = (i) => (colors) => {
-		halves[i] = colors;
+	const half = (i) => (part) => {
+		halves[i] = part;
 		if (leader === me && halves[0] && halves[1]) repaint(...halves);
 	};
 	return css(h("div", { className: "band-row" }, people.map((p, i) =>

@@ -1,7 +1,8 @@
 // Monats- und Jahresrückblick als Bild zum Speichern und Teilen.
-import { drawCover, palette, theme, tileColors } from "./art.js?v=17";
-import { drawRiver } from "./waves.js?v=17";
-import { streaks } from "./insights.js?v=17";
+import { palette, theme, tileColors } from "./art.js?v=18";
+import { drawCover } from "./ground.js?v=18";
+import { drawRiver } from "./waves.js?v=18";
+import { streaks } from "./insights.js?v=18";
 
 const ADDRESS = "sanylab.github.io/listening-stats";
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
@@ -70,7 +71,7 @@ export function drawRecap(canvas, { data, title, name, format, image, colors }) 
 	const missing = (list) => 5 - Math.max(1, list.length);
 	const head = story ? 390 + missing(songs) * 76 + missing(artists) * 52 : 300 + Math.min(missing(songs), missing(artists)) * 80;
 	c.save();
-	if (photo) drawCover(c, photo, width, head, colors?.light ?? 0.5, 0.5);
+	if (photo) drawCover(c, { img: photo, colors }, width, head, 0.5);
 	else drawRiver(c, { layers: data.river?.layers, colors: tile }, width, head);
 	c.restore();
 
