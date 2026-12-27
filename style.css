@@ -85,13 +85,13 @@ button.star[aria-pressed="true"] { color: var(--accent); }
 #results li[aria-disabled] { cursor: default; }
 #results li[aria-selected="true"], #results li:not([aria-disabled]):hover { background: var(--line); }
 
-/* Eigener Zeitraum */
+/* Fenster: eigener Zeitraum, Rückblick */
 dialog { width: min(360px, 100% - 32px); padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 dialog form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 12px; }
-dialog label { display: grid; gap: 4px; min-width: 0; font-size: 14px; color: var(--muted); }
-dialog input { min-width: 0; min-height: 44px; padding: 7px 8px; border: 1px solid var(--muted); border-radius: 6px; background: var(--page); color: var(--ink); font-size: 16px; }
-dialog div { grid-column: 1 / -1; display: flex; gap: 10px; }
+dialog form label { display: grid; gap: 4px; min-width: 0; font-size: 14px; color: var(--muted); }
+dialog form input { min-width: 0; min-height: 44px; padding: 7px 8px; border: 1px solid var(--muted); border-radius: 6px; background: var(--page); color: var(--ink); font-size: 16px; }
+dialog form div { grid-column: 1 / -1; display: flex; gap: 10px; }
 
 /* Kopf: das Bild führt über die ganze Breite, Text steht nie darauf */
 .band { width: 100%; height: clamp(300px, 31vw, 440px); }
@@ -167,6 +167,7 @@ dt { color: var(--muted); }
 .move.fresh { width: max-content; padding: 0 6px; border-radius: 3px; background: var(--accent); color: var(--page); font-weight: 600; }
 .facts { display: grid; gap: 12px; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
 .facts .muted { font-size: 16px; }
+.facts button { justify-self: start; font-size: 16px; }
 .now:empty { display: none; }
 
 /* Cover oder Klangbild */
@@ -204,7 +205,8 @@ a.row:hover strong, a.first:hover strong { text-decoration: underline; }
 button.chip { margin: 0 6px 6px 0; padding: 4px 12px; border-color: var(--line); font-size: 14px; }
 
 /* Diagramme */
-.area { position: relative; margin-top: 8px; padding-left: 48px; }
+.chart { padding-top: 8px; } /* Platz für die Zahl am höchsten Balken, ein Rand fiele mit dem der Überschrift zusammen */
+.area { position: relative; padding-left: 48px; }
 .grid { position: absolute; inset: 0; pointer-events: none; }
 .grid span { position: absolute; left: 0; right: 0; top: 0; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
 .grid span:last-child { top: 50%; }
@@ -215,8 +217,8 @@ button.chip { margin: 0 6px 6px 0; padding: 4px 12px; border-color: var(--line);
 .plot i.on { min-height: 2px; }
 .plot .best i, .plot .hover i { background: var(--accent); }
 .plot b { position: absolute; left: 50%; translate: -50%; padding-bottom: 3px; font-size: 14px; line-height: 1.2; background: var(--page); }
-.plot b.start { left: 0; translate: none; }
-.plot b.end { left: auto; right: 0; translate: none; }
+.plot b.left { left: 0; translate: none; }
+.plot b.right { left: auto; right: 0; translate: none; }
 .plot.dense { gap: 0; }
 .plot.dense i { width: 100%; border-radius: 0; }
 .plot svg { width: 100%; height: 100%; overflow: visible; }
@@ -270,14 +272,16 @@ i.level-4.level-4 { background: var(--high); }
 .switch [aria-pressed="true"] { background: var(--ink); color: var(--page); }
 .clocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 48px 64px; }
 .clock svg { display: block; width: 100%; max-width: 470px; margin: 0 auto; }
+.clock.both svg { max-width: 580px; }
 .clock path, .clock circle { fill: none; }
 .clock .body { fill: color-mix(in srgb, var(--bar) 42%, var(--page)); fill-rule: evenodd; }
 .clock .line { stroke: color-mix(in srgb, var(--bar) 60%, var(--ink)); opacity: 0.6; }
 .clock .edge { stroke: color-mix(in srgb, var(--bar) 75%, var(--ink)); stroke-width: 2.2; }
-.clock circle { stroke: var(--muted); stroke-width: 1.4; }
-.clock line { stroke: var(--muted); stroke-width: 2.4; opacity: 0.6; }
-.clock .best line { stroke: var(--accent); stroke-width: 6; opacity: 1; }
-.clock g:hover line { stroke: var(--ink); opacity: 1; }
+.clock .core { fill: var(--page); stroke: var(--muted); stroke-width: 1.4; }
+/* non-scaling-stroke: der Balken ist in jeder Uhr gleich breit, auch wenn sie verschieden groß sind */
+.hand line { stroke: var(--accent); stroke-width: 7.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.hand .halo { stroke: var(--page); stroke-width: 12.5px; }
+.clock .hand circle { fill: #fff; stroke: var(--page); stroke-width: 2; }
 .clock .hit { fill: transparent; }
 .clock .rim { stroke: var(--line); stroke-width: 1.6; stroke-linecap: round; }
 .clock .rim.on { stroke: var(--muted); }
@@ -288,12 +292,34 @@ i.level-4.level-4 { background: var(--high); }
 .clock .curved, .clock textPath { font-size: 15.5px; dominant-baseline: auto; }
 .clock .curved.best { fill: var(--accent); font-weight: 600; }
 .clock .curved.name.best { fill: var(--ink); font-weight: 400; }
-.weekdays li { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) 2.6em 3.2em; align-items: center; gap: 12px; height: 56px; }
-.weekdays b { font-weight: 400; text-align: right; }
-.weekdays small { text-align: right; font-variant-numeric: tabular-nums; }
-.weekdays i { display: block; height: 20px; border-radius: 0 4px 4px 0; background: var(--bar); }
-.weekdays .best i { background: var(--accent); }
-.weekdays .best > * { font-weight: 600; }
+/* Zwei Personen in einer Uhr, --who ist die Farbe der Person */
+.both .fine { stroke: var(--who); stroke-width: 1.05; opacity: 0.85; }
+.both .more { fill: var(--who); fill-rule: evenodd; opacity: 0.72; }
+.both .line, .both .hand line:not(.halo) { stroke: color-mix(in srgb, var(--who) 45%, #fff); }
+.both .edge { stroke: color-mix(in srgb, var(--who) 88%, #fff); stroke-width: 3.4; stroke-linejoin: round; }
+.both .part { stroke: var(--who); stroke-width: 2.4; stroke-linecap: round; }
+.both .push path { fill: color-mix(in srgb, var(--who) 70%, #fff); }
+.both .push circle { fill: var(--who); opacity: 0.14; }
+.both .even { fill: var(--ink); }
+.both .person, .both .middle, .both .best .hour { fill: color-mix(in srgb, var(--who) 62%, #fff); }
+.both .middle { font-size: 23px; }
+.both .lead { font-weight: 600; }
+.weekdays li { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 12px; min-height: 56px; padding-block: 4px; }
+.share { display: grid; grid-template-columns: minmax(0, 1fr) 2.6em 3.2em; align-items: center; gap: 12px; }
+.share b { font-weight: 400; text-align: right; }
+.share small { text-align: right; font-variant-numeric: tabular-nums; }
+.share i { display: block; height: 20px; border-radius: 0 4px 4px 0; background: var(--bar); }
+.share + .share i, .share:not(:last-child) i { height: 14px; } /* zwei Personen je Tag */
+.share.best i { background: var(--accent); }
+.weekdays .best, .share.best > * { font-weight: 600; }
+.when h3 { margin-top: 48px; }
+.parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 32px 40px; }
+.parts h4 { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 8px; font-size: 16px; font-weight: 400; color: var(--muted); }
+.parts h4 span { text-align: right; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.parts .person { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: center; gap: 12px; font-size: 14px; }
+.parts .person > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.parts .share { grid-template-columns: minmax(0, 1fr) 2.6em; }
+.parts .share i { height: 10px; }
 .pair .clocks h3, .clocks h3 { margin-bottom: 12px; }
 
 /* Vergleich */
@@ -306,6 +332,7 @@ i.level-4.level-4 { background: var(--high); }
 .board small { justify-self: end; font-size: 16px; }
 .board i { width: var(--share); height: 10px; border-radius: 0 4px 4px 0; background: var(--who); }
 .match p { font-size: 20px; }
+.match .behind { margin-top: 18px; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
 .match b { margin-right: 4px; font-size: 60px; line-height: 1.1; letter-spacing: -0.02em; }
 .bars { position: relative; display: grid; gap: 4px; margin-top: 12px; }
 .bars i { width: var(--length); height: 20px; border-radius: 4px; background: var(--who); }
@@ -324,6 +351,21 @@ i.level-4.level-4 { background: var(--high); }
 .wide table { width: 100%; }
 .wide th, .wide td { padding: 12px 0 12px 24px; border-bottom: 1px solid var(--line); text-align: right; font-size: 20px; white-space: nowrap; }
 .wide tbody th { position: sticky; left: 0; padding-left: 0; background: var(--page); text-align: left; font-size: 16px; font-weight: 400; color: var(--muted); }
+
+/* Rückblick als Bild, siehe recap.js */
+.recap { width: min(560px, 100% - 24px); max-height: calc(100dvh - 24px); padding: 20px; }
+.recap-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.recap h2 { margin: 0; font-size: 24px; }
+.recap-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 16px; }
+.recap fieldset { display: flex; gap: 16px; margin: 0; padding: 0; border: 0; }
+.recap legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.recap label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.recap input { width: 18px; height: 18px; accent-color: var(--accent); }
+.recap select, .recap button { min-height: 44px; }
+.recap-preview { width: auto; height: auto; max-width: 100%; max-height: 55vh; margin: 16px auto; border: 1px solid var(--line); }
+.recap-actions { display: flex; justify-content: center; gap: 12px; }
+.recap-actions button:disabled { opacity: 0.5; cursor: default; }
+.recap-status:not(:empty) { margin-top: 12px; text-align: center; }
 
 /* Startseite */
 .start { padding-top: 32px; }
@@ -361,8 +403,11 @@ footer button { margin-right: 24px; }
 	#results { right: auto; left: 0; }
 	.lead .plays b { font-size: 52px; }
 	.total b { font-size: 72px; }
-	.weekdays li { grid-template-columns: 2.4em minmax(0, 1fr) 2.6em; gap: 8px; height: 44px; }
-	.weekdays small { display: none; }
+	.weekdays li { grid-template-columns: 2.4em minmax(0, 1fr); gap: 8px; min-height: 44px; }
+	.share { grid-template-columns: minmax(0, 1fr) 2.6em; gap: 8px; }
+	.share small { display: none; }
+	.hand line { stroke-width: 5px; }
+	.hand .halo { stroke-width: 9px; }
 	nav { flex-wrap: wrap; justify-content: space-between; }
 	nav .people { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 	.sections { order: 1; flex: 1 0 100%; margin-inline: -10px; }
@@ -370,6 +415,7 @@ footer button { margin-right: 24px; }
 	section { scroll-margin-top: 120px; }
 	.first { top: 120px; }
 }
+@media (max-width: 900px) { .clock.both text, .clock.both textPath { font-size: 17px; } .clock.both .middle { font-size: 24px; } }
 @media (max-width: 620px) {
 	:root { --edge: 16px; }
 	h2 { margin-bottom: 18px; font-size: 26px; }
@@ -398,7 +444,8 @@ footer button { margin-right: 24px; }
 	.top, #artists .top, .example .top, .pair, #recent .rows, #forgotten .rows, .streaks { grid-template-columns: minmax(0, 1fr); }
 	.pair { gap: 64px; }
 	.figures { grid-template-columns: minmax(0, 1fr); }
-	.numbers, .bare .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.numbers, .bare .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+	.numbers dd { font-size: 27px; } /* ein ganzes Datum passt in die halbe Breite */
 	.first { position: static; }
 	#artists .first { order: 0; }
 	.row { gap: 12px; }

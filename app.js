@@ -1,7 +1,8 @@
 import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=11";
 import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=11";
 import { clearCache, load, overview, playingNow } from "./data.js?v=11";
-import { discoveries, forgotten, movement, previousPeriod, search, sentences, streaks } from "./insights.js?v=11";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=11";
+import { recapData, recapDialog } from "./recap.js?v=11";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
@@ -490,7 +491,7 @@ function chart(series, range, max = Math.max(1, ...range.map((b) => series[b] ??
 		if (i !== best) return h("div", {}, bar);
 		// am Rand wüchse die Zahl über das Diagramm hinaus
 		const at = i / range.length;
-		return h("div", { className: "best" }, bar, css(h("b", { className: at < 0.05 ? "start" : at > 0.95 ? "end" : "", textContent: num(n) }), { bottom: `${(n / top) * 100}%` }));
+		return h("div", { className: "best" }, bar, css(h("b", { className: at < 0.05 ? "left" : at > 0.95 ? "right" : "", textContent: num(n) }), { bottom: `${(n / top) * 100}%` }));
 	});
 	const plot = h("div", { className: range.length > 100 ? "plot dense" : "plot" }, bars);
 
@@ -504,32 +505,53 @@ function chart(series, range, max = Math.max(1, ...range.map((b) => series[b] ??
 		() => range.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])]));
 }
 
-// Verläufe mehrerer Personen übereinander, eine Linie pro Person
-function lineChart(people, range) {
-	const top = niceMax(Math.max(1, ...people.flatMap((p) => Object.values(p.series))));
-	const cross = svg("line", { y2: 100, class: "cross" });
-	const lines = people.map((p) => {
-		const points = range.map((b, i) => `${i + 0.5},${100 - ((p.series[b] ?? 0) / top) * 100}`);
-		// letzter Punkt doppelt: so ist auch ein einzelner Tag als Punkt zu sehen
-		const line = svg("path", { d: `M${[...points, points.at(-1)].join("L")}` });
-		line.style.stroke = p.color;
-		return line;
-	});
-	const plot = h("div", { className: "plot" }, svg("svg", { viewBox: `0 0 ${range.length} 100`, preserveAspectRatio: "none", "aria-hidden": "true" }, cross, ...lines));
-	const mark = (i) => {
-		cross.setAttribute("transform", `translate(${i + 0.5})`);
-		cross.classList.toggle("on", i >= 0);
+// Knöpfe, von denen immer einer gedrückt ist. options = [[Text, ausführlicher Text, Argumente für draw]]
+function switcher(name, options, draw) {
+	const buttons = options.map(([textContent, title, ...values]) => h("button", { textContent, title, onclick: (e) => press(e.target, values) }));
+	const press = (active, values) => {
+		buttons.forEach((b) => b.setAttribute("aria-pressed", b === active));
+		draw(...values);
 	};
-	const legend = h("div", { className: "values" }, people.map((p) => h("span", {}, dot(p.color), p.name)));
-	return [legend, frame(plot, range, top, mark,
-		(b) => [bucketName(b), ...people.map((p) => h("div", {}, dot(p.color), `${p.name}: ${num(p.series[b] ?? 0)}`))],
-		() => [["", ...people.map((p) => p.name)], ...range.filter((b) => people.some((p) => p.series[b])).reverse()
-			.map((b) => [bucketName(b), ...people.map((p) => num(p.series[b] ?? 0))])])];
+	press(buttons[0], options[0].slice(2));
+	return h("span", { className: "switch", role: "group", ariaLabel: name }, buttons);
+}
+
+const legend = (people) => h("div", { className: "values" }, people.map((p) => h("span", {}, dot(p.color), p.name)));
+
+// Verläufe mehrerer Personen übereinander, eine Linie pro Person. Als Anteil an den eigenen Streams
+// bleibt auch die Linie sichtbar, die neben einer viel aktiveren Person ganz unten läge.
+function trends(id, title, people, range) {
+	const body = h("div");
+	const draw = (relative) => {
+		const value = (p, b) => (relative ? ((p.series[b] ?? 0) / Math.max(1, p.total)) * 100 : p.series[b] ?? 0);
+		const text = (p, b) => (relative ? percent(value(p, b) / 100) : num(value(p, b)));
+		const top = niceMax(Math.max(1, ...people.flatMap((p) => range.map((b) => value(p, b)))));
+		const cross = svg("line", { y2: 100, class: "cross" });
+		const lines = people.map((p) => {
+			const points = range.map((b, i) => `${i + 0.5},${100 - (value(p, b) / top) * 100}`);
+			// letzter Punkt doppelt: so ist auch ein einzelner Tag als Punkt zu sehen
+			const line = svg("path", { d: `M${[...points, points.at(-1)].join("L")}` });
+			line.style.stroke = p.color;
+			return line;
+		});
+		const plot = h("div", { className: "plot" }, svg("svg", { viewBox: `0 0 ${range.length} 100`, preserveAspectRatio: "none", "aria-hidden": "true" }, cross, ...lines));
+		const mark = (i) => {
+			cross.setAttribute("transform", `translate(${i + 0.5})`);
+			cross.classList.toggle("on", i >= 0);
+		};
+		body.replaceChildren(frame(plot, range, top, mark,
+			(b) => [bucketName(b), ...people.map((p) => h("div", {}, dot(p.color), `${p.name}: ${text(p, b)}`))],
+			() => [["", ...people.map((p) => p.name)], ...range.filter((b) => people.some((p) => p.series[b])).reverse()
+				.map((b) => [bucketName(b), ...people.map((p) => text(p, b))])], relative ? "%" : ""));
+	};
+	const box = section(id, title, legend(people), body);
+	box.firstChild.append(switcher("Lines show", [["Streams", "Number of streams", false], ["Share of own streams", "Share of each person's own streams in this time range", true]], draw));
+	return box;
 }
 
 // Rahmen eines Diagramms: Raster, Achse, Hinweis beim Zeigen und Tabelle.
-// mark(i) hebt die Stelle i hervor (-1 = keine), text(b) = Hinweis, rows() = Tabellenzeilen
-function frame(plot, range, top, mark, text, rows) {
+// mark(i) hebt die Stelle i hervor (-1 = keine), text(b) = Hinweis, rows() = Tabellenzeilen, unit = Einheit an der Achse
+function frame(plot, range, top, mark, text, rows, unit = "") {
 	const hide = () => {
 		mark(-1);
 		tipOff();
@@ -551,7 +573,7 @@ function frame(plot, range, top, mark, text, rows) {
 		else label.style.left = `${(i / range.length) * 100}%`;
 		return label;
 	}));
-	const grid = h("div", { className: "grid" }, h("span", { textContent: num(top) }), h("span", { textContent: top > 1 ? num(top / 2) : "" }));
+	const grid = h("div", { className: "grid" }, h("span", { textContent: num(top) + unit }), h("span", { textContent: top > 1 ? num(top / 2) + unit : "" }));
 	return h("div", { className: "chart" }, h("div", { className: "area" }, grid, plot), axis,
 		table(rows));
 }
@@ -646,82 +668,182 @@ const curved = (content, r, angle, name) => {
 	return svg("g", {}, svg("path", { id, d: path }), svg("text", { class: `curved ${name}` }, svg("textPath", { href: `#${id}`, startOffset: "50%" }, content)));
 };
 
+// Maße der Uhren: Innenkreis, längster Ausschlag, Stundenzahlen, Außenlinie, Prozente, Tageszeiten
+const [INNER, LENGTH, NUMBERS, RIM, SHARES, TITLES] = [56, 72, 150, 177, 191, 214];
+
+// Balken der stärksten Stunde bis zum Rand des Rings
+const hand = (angle, r) => {
+	const [[x1, y1], [x2, y2]] = [polar(INNER + 5, angle), polar(r, angle)];
+	return svg("g", { class: "hand" }, ...["halo", ""].map((name) => svg("line", { x1, y1, x2, y2, class: name })), svg("circle", { cx: x2, cy: y2, r: 5 }));
+};
+
+const span = (hour) => `${hourName(hour)}–${hourName(hour + 1)}`;
+// Je Stunde die Zahl am Rand und eine unsichtbare Fläche für den Hinweis
+const hourMarks = (start, size, content) => Array.from({ length: size }, (_, i) => {
+	const step = (2 * Math.PI) / size;
+	const group = svg("g", {}, label(...polar(NUMBERS, (i + 0.5) * step), "hour", size === 24 ? i : i || 12),
+		svg("path", { d: `${arc(NUMBERS + 14, i * step, (i + 1) * step)}L${point(INNER, (i + 1) * step)}L${point(INNER, i * step)}Z`, class: "hit" }));
+	const show = (e) => showTip(content(start + i), e.clientX, e.clientY - 8);
+	group.addEventListener("pointermove", show);
+	group.addEventListener("pointerdown", show);
+	group.addEventListener("pointerleave", tipOff);
+	return group;
+});
+const partShares = (p) => PARTS.map((_, i) => sum(p.hours.slice(i * 6, i * 6 + 6)) / Math.max(1, sum(p.hours)));
+
 // Hör-Uhr: fester Kreis, außen herum wächst der Ring mit den Streams jeder Stunde. Die stärkste gezeigte Stunde ist
 // hervorgehoben und steht in der Mitte. Der dünne Außenring füllt sich je Tageszeit nach ihrem Anteil am ganzen Tag.
 // Farben kommen aus --bar und --accent der Umgebung.
 // size = 24 (ganzer Tag, 0 Uhr oben) oder 12 (ab start = 0 oder 12). Alle Ansichten haben denselben Maßstab.
-function clock(hours, start = 0, size = 24) {
-	const [inner, length, numbers, rim] = [56, 72, 150, 177];
+function clock(p, start = 0, size = 24) {
 	const step = (2 * Math.PI) / size;
-	const shown = hours.slice(start, start + size);
-	const max = Math.max(1, ...hours);
+	const shown = p.hours.slice(start, start + size);
 	const best = Math.max(...shown);
 	const peak = shown.indexOf(best);
-	const radii = shown.map((n) => inner + (n / max) * length);
+	const radii = shown.map((n) => INNER + (n / Math.max(1, ...p.hours)) * LENGTH);
 	const curve = ringCurve(radii);
-	const parts = PARTS.map((name, i) => ({ name, share: sum(hours.slice(i * 6, i * 6 + 6)) / Math.max(1, sum(hours)) })).slice(start / 6, (start + size) / 6);
+	const parts = partShares(p).map((share, i) => ({ name: PARTS[i], share })).slice(start / 6, (start + size) / 6);
 	const most = Math.max(...parts.map((p) => p.share));
 
 	const face = svg("svg", {
 		viewBox: "-186 -186 372 372", role: "img",
 		"aria-label": best ? `Streams by time of day, most between ${hourName(start + peak)} and ${hourName(start + peak + 1)}. ${parts.map((p) => `${p.name} ${percent(p.share)}`).join(", ")}` : "No streams",
 	},
-	svg("path", { d: ringPath(curve) + circle(inner), class: "body" }),
-	...[0.2, 0.4, 0.6, 0.8].map((f) => svg("path", { d: ringPath(curve.map((r) => inner + (r - inner) * f)), class: "line" })),
+	svg("path", { d: ringPath(curve) + circle(INNER), class: "body" }),
+	...[0.2, 0.4, 0.6, 0.8].map((f) => svg("path", { d: ringPath(curve.map((r) => INNER + (r - INNER) * f)), class: "line" })),
 	svg("path", { d: ringPath(curve), class: "edge" }),
-	svg("circle", { r: inner }));
+	svg("circle", { r: INNER, class: "core" }));
 	parts.forEach(({ name, share }, i) => {
 		const [from, to] = [i * 6 * step + 0.04, (i + 1) * 6 * step - 0.04];
 		const strongest = share > 0 && share === most;
-		face.append(svg("path", { d: arc(rim, from, to), class: "rim" }));
-		if (share) face.append(svg("path", { d: arc(rim, from, from + (to - from) * (share / most)), class: strongest ? "rim on best" : "rim on" }));
+		face.append(svg("path", { d: arc(RIM, from, to), class: "rim" }));
+		if (share) face.append(svg("path", { d: arc(RIM, from, from + (to - from) * (share / most)), class: strongest ? "rim on best" : "rim on" }));
 		const middle = size === 24 ? (from + to) / 2 : ((i ? -1 : 1) * Math.PI) / 4; // genau seitlich wäre kein Platz
-		face.append(curved(percent(share), 191, middle, strongest ? "best" : ""), curved(name, 214, middle, strongest ? "name best" : "name"));
+		face.append(curved(percent(share), SHARES, middle, strongest ? "best" : ""), curved(name, TITLES, middle, strongest ? "name best" : "name"));
 	});
-	shown.forEach((n, i) => {
-		const at = start + i;
-		const middle = (i + 0.5) * step;
-		const [[x1, y1], [x2, y2]] = [polar(inner + 3, middle), polar(radii[i], middle)];
-		const group = svg("g", { class: n && i === peak ? "best" : "" }, radii[i] > inner + 4 ? svg("line", { x1, y1, x2, y2 }) : "",
-			label(...polar(numbers, middle), "hour", size === 24 ? i : i || 12),
-			svg("path", { d: `${arc(numbers + 14, i * step, (i + 1) * step)}L${point(inner, (i + 1) * step)}L${point(inner, i * step)}Z`, class: "hit" }));
-		const show = (e) => showTip(`${hourName(at)}–${hourName(at + 1)}: ${streams(n)}`, e.clientX, e.clientY - 8);
-		group.addEventListener("pointermove", show);
-		group.addEventListener("pointerdown", show);
-		group.addEventListener("pointerleave", tipOff);
-		face.append(group);
-	});
-	if (best) face.append(label(0, -5, "middle", hourName(start + peak)), label(0, 17, "", streams(best)));
+	const marks = hourMarks(start, size, (hour) => `${span(hour)}: ${streams(p.hours[hour])}`);
+	if (best) {
+		marks[peak].classList.add("best");
+		if (radii[peak] > INNER + 8) face.append(hand((peak + 0.5) * step, radii[peak]));
+		face.append(label(0, -5, "middle", hourName(start + peak)), label(0, 17, "", streams(best)));
+	}
+	face.append(...marks);
 	return h("div", { className: "clock" }, face);
 }
 
-// Eine Uhr je Person, gemeinsam umschaltbar; am Anfang der ganze Tag
-function clocks(people) {
-	const body = h("div", { className: "clocks" });
-	const buttons = [["24 h", "Whole day", 0, 24], ["AM", "Midnight to noon", 0, 12], ["PM", "Noon to midnight", 12, 12]].map(([text, title, start, size], i) =>
-		h("button", { textContent: text, title, onclick: () => draw(i, start, size) }));
-	const draw = (active, start, size) => {
-		buttons.forEach((b, i) => b.setAttribute("aria-pressed", i === active));
-		body.replaceChildren(...people.map((p) => own(people, p, h("div", {}, people.length > 1 && h("h3", {}, who(p.name)), p.total ? clock(p.hours, start, size) : h("p", { textContent: "No streams." })))));
+const fineShare = (part) => `${(part * 100).toFixed(1)}%`; // eine einzelne Stunde hat oft nur wenige Prozent
+
+// Zwei Personen in einer Uhr, jede als Anteil an ihren eigenen Streams. Wo beide hören, liegen feine Linien abwechselnd
+// in beiden Farben (gemischt würde es braun), was eine mehr hört, ist flächig. --who ist die Farbe der Person.
+function together(people) {
+	const step = Math.PI / 12;
+	const colored = (el, i) => css(el, { "--who": people[i].color });
+	const shares = people.map((p) => p.hours.map((n) => n / p.total));
+	const radius = (share) => INNER + (share / Math.max(...shares.flat())) * LENGTH;
+	const curves = shares.map((list) => ringCurve(list.map(radius)));
+	const low = curves[0].map((r, k) => Math.min(r, curves[1][k]));
+	// Innen sind die Linien fast Kreise, nach außen nehmen sie die echte Form an
+	const average = (list) => list.map((_, k) => sum(Array.from({ length: 15 }, (_, j) => list.at((k + j - 7) % list.length))) / 15);
+	const soft = average(average(low)).map((r, k) => Math.min(r, low[k]));
+	const fine = Array.from({ length: 22 }, (_, i) => {
+		const f = (i + 0.5) / 22;
+		return colored(svg("path", { d: ringPath(soft.map((r, k) => INNER + (r + (low[k] - r) * f * f - INNER) * f)), class: "fine" }), (i + 1) % 2);
+	});
+	// Linie nur dort, wo wirklich etwas übersteht
+	const partly = (curve, f) => {
+		let d = "";
+		let on = false;
+		for (let k = 0; k <= curve.length; k++) {
+			const n = k % curve.length;
+			const more = curve[n] - low[n];
+			if (more > 1.5) d += `${on ? "L" : "M"}${point(low[n] + more * f, ((n + FINE / 2) / FINE) * step)}`;
+			on = more > 1.5;
+		}
+		return svg("path", { d, class: "line" });
 	};
-	draw(0, 0, 24);
-	const box = section("clock", people.length > 1 ? "Listening clocks" : "Listening clock", body,
-		table(() => [...(people.length > 1 ? [["", ...people.map((p) => p.name)]] : []), ...people[0].hours.map((_, i) => [`${hourName(i)}–${hourName(i + 1)}`, ...people.map((p) => num(p.hours[i]))])]));
-	box.firstChild.append(h("span", { className: "switch", role: "group", ariaLabel: "Hours shown" }, buttons));
+	const areas = curves.map((curve, i) => colored(svg("g", {}, svg("path", { d: ringPath(curve) + ringPath(low), class: "more" }), partly(curve, 0.33), partly(curve, 0.66)), i));
+	const edges = curves.map((curve, i) => colored(svg("path", { d: ringPath(curve), class: "edge" }), i)); // über beiden Flächen, sonst wäre eine Linie stellenweise halb verdeckt
+
+	// Außenlinie: je Tageszeit im Verhältnis der beiden geteilt. Wer vorn liegt, drückt an der Trennstelle als Spitze in die andere Farbe
+	const parts = people.map(partShares);
+	const rim = PARTS.map((name, q) => {
+		const [from, to] = [q * 6 * step + 0.04, (q + 1) * 6 * step - 0.04];
+		const [a, b] = parts.map((list) => list[q]);
+		const cut = from + (to - from) * (a + b ? a / (a + b) : 0.5);
+		const [cx, cy] = polar(RIM, cut);
+		const group = svg("g", {}, ...[[from, cut - 0.015], [cut + 0.015, to]].map(([x, y], i) => (y > x ? colored(svg("path", { d: arc(RIM, x, y), class: "part" }), i) : "")));
+		if (percent(a) === percent(b)) group.append(svg("circle", { cx, cy, r: 3, class: "even" }));
+		else {
+			const [first, turn] = a > b ? [0, 1] : [1, -1];
+			const back = Math.min(0.32, first ? to - cut : cut - from);
+			const side = (sign) => Array.from({ length: 15 }, (_, k) => point(RIM + sign * (1.2 + 4.3 * (k / 14) ** 2), cut - turn * back * (1 - k / 14)));
+			group.append(colored(svg("g", { class: "push" }, ...[15, 12, 9.5, 7.5, 5.5].map((r) => svg("circle", { cx, cy, r })),
+				svg("path", { d: `M${[...side(1), point(RIM, cut + turn * 0.05), ...side(-1).reverse()].join("L")}Z` })), first));
+		}
+		// Die Zahlen stehen sich an der Trennstelle gegenüber, die Tageszeit genau darüber; nah am Ende des Viertels rückt alles herein
+		const centre = Math.min(to - 0.24, Math.max(from + 0.24, cut));
+		group.append(...[a, b].map((share, i) => colored(curved(percent(share), SHARES, centre + (i ? 0.14 : -0.14), share >= Math.max(a, b) ? "person lead" : "person"), i)), curved(name, TITLES, centre, "name"));
+		return group;
+	});
+
+	const peaks = shares.map((list) => list.indexOf(Math.max(...list)));
+	const tie = peaks[0] === peaks[1]; // dann stehen die Balken nebeneinander und die Zahl bleibt neutral
+	const hands = peaks.map((hour, i) => colored(hand((hour + 0.5) * step + (tie ? (i ? 0.055 : -0.055) : 0), radius(shares[i][hour])), i));
+	const marks = hourMarks(0, 24, (hour) => [span(hour), ...people.map((p, i) => h("div", {}, dot(p.color), `${p.name}: ${fineShare(shares[i][hour])}, ${streams(p.hours[hour])}`))]);
+	if (!tie) peaks.forEach((hour, i) => colored(marks[hour], i).classList.add("best"));
+	return h("div", { className: "clock both" }, svg("svg", {
+		viewBox: "-228 -228 456 456", role: "img",
+		"aria-label": `Share of each person's own streams by time of day. ${people.map((p, i) => `${p.name}: most between ${hourName(peaks[i])} and ${hourName(peaks[i] + 1)}, ${PARTS.map((name, q) => `${name} ${percent(parts[i][q])}`).join(", ")}`).join(". ")}`,
+	}, ...fine, ...areas, ...edges, svg("circle", { r: INNER, class: "core" }), ...hands, ...rim,
+	label(0, -27, "", "peak hours"), ...peaks.map((hour, i) => colored(label(0, i ? 23 : -4, "middle", hourName(hour)), i)), ...marks));
+}
+
+const hoursTable = (people, cell) => table(() => [...(people.length > 1 ? [["", ...people.map((p) => p.name)]] : []),
+	...people[0].hours.map((_, i) => [span(i), ...people.map((p) => cell(p, i))])]);
+
+// Zwei Personen, die beide etwas gehört haben, teilen sich Uhr und Wochentage
+const asPair = (people) => people.length === 2 && people.every((p) => p.total);
+
+function clocks(people) {
+	if (asPair(people)) return section("clock", "Listening clock", h("p", { className: "note", textContent: "Shares of each person’s own streams, so it shows when you listen, not who listens more." }),
+		legend(people), together(people), hoursTable(people, (p, i) => fineShare(p.hours[i] / p.total)));
+	// Sonst eine Uhr je Person, gemeinsam umschaltbar; am Anfang der ganze Tag
+	const body = h("div", { className: "clocks" });
+	const draw = (start, size) => body.replaceChildren(...people.map((p) =>
+		own(people, p, h("div", {}, people.length > 1 && h("h3", {}, who(p.name)), p.total ? clock(p, start, size) : h("p", { textContent: "No streams." })))));
+	const box = section("clock", people.length > 1 ? "Listening clocks" : "Listening clock", body, hoursTable(people, (p, i) => num(p.hours[i])), people.length > 2 && whoWhen(people));
+	box.firstChild.append(switcher("Hours shown", [["24 h", "Whole day", 0, 24], ["AM", "Midnight to noon", 0, 12], ["PM", "Noon to midnight", 12, 12]], draw));
 	return box;
+}
+
+// Ein Balken mit Prozentzahl; best hebt ihn hervor
+const shareBar = (people, p, share, max, best, after) => own(people, p, h("div", { className: best ? "share best" : "share" },
+	h("span", {}, css(h("i"), { width: `${(share / (max || 1)) * 100}%` })), h("b", { textContent: percent(share) }), after));
+
+// Je Tageszeit ein Balken pro Person, wer vorn liegt mit Namen
+function whoWhen(people) {
+	const shares = people.map(partShares);
+	const max = Math.max(...shares.flat());
+	return h("div", { className: "when" }, h("h3", { textContent: "Who listens when?" }), h("p", { className: "note", textContent: "Shares of each person’s own streams." }),
+		h("div", { className: "parts" }, PARTS.map((name, q) => {
+			const most = Math.max(...shares.map((list) => list[q]));
+			const ahead = (i) => most > 0 && percent(shares[i][q]) === percent(most); // was gleich aussieht, liegt gemeinsam vorn
+			return h("div", {}, h("h4", {}, name, h("span", {}, and(people.filter((_, i) => ahead(i)).map((p) => p.name)))),
+				people.map((p, i) => h("div", { className: "person" }, h("span", { textContent: p.name, title: p.name }), shareBar(people, p, shares[i][q], max, ahead(i)))));
+		})));
 }
 
 // Anteil der Streams je Wochentag, alle Personen im selben Maßstab
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function weekdays(people) {
-	const share = (p, n) => n / Math.max(1, p.total);
-	const max = Math.max(...people.flatMap((p) => p.weekdays.map((n) => share(p, n)))) || 1;
+	const share = (p, i) => p.weekdays[i] / Math.max(1, p.total);
+	const max = Math.max(...people.flatMap((p) => WEEKDAYS.map((_, i) => share(p, i))));
+	const best = (p, i) => p.weekdays[i] > 0 && p.weekdays[i] === Math.max(...p.weekdays);
+	const days = (group) => h("ol", { className: "weekdays" }, WEEKDAYS.map((name, i) => h("li", { className: group.length < 2 && best(group[0], i) ? "best" : "" }, h("span", { textContent: name }),
+		h("div", {}, group.map((p) => shareBar(people, p, share(p, i), max, best(p, i), h("small", { textContent: num(p.weekdays[i]), title: streams(p.weekdays[i]) })))))));
 	// auf dem Profil steht das neben der Uhr und braucht keinen eigenen Knopf in der Navigation
-	return section(people.length > 1 ? "weekdays" : "", "Weekdays", h("div", { className: "clocks" }, people.map((p) => own(people, p, h("div", {},
-		people.length > 1 && h("h3", {}, who(p.name)),
-		!p.total ? h("p", { textContent: "No streams." }) : h("ol", { className: "weekdays" }, p.weekdays.map((n, i) => h("li", { className: n && n === Math.max(...p.weekdays) ? "best" : "" },
-			h("span", { textContent: WEEKDAYS[i] }), h("span", {}, css(h("i"), { width: `${(share(p, n) / max) * 100}%` })),
-			h("b", { textContent: percent(share(p, n)) }), h("small", { textContent: num(n), title: streams(n) })))))))));
+	return section(people.length > 1 ? "weekdays" : "", "Weekdays", people.length < 2 || asPair(people) ? [people.length > 1 && legend(people), days(people)]
+		: h("div", { className: "clocks" }, people.map((p) => h("div", {}, h("h3", {}, css(who(p.name), { "--who": p.color })), p.total ? days([p]) : h("p", { textContent: "No streams." })))));
 }
 
 // --- Bausteine ---------------------------------------------------------------
@@ -1007,6 +1129,22 @@ function streakSection(series) {
 			current.days > 0 && !running && one("Current streak", current, "on")));
 }
 
+// Monat oder Jahr als Bild, nur solche mit Streams
+function openRecap(name) {
+	const days = Object.keys(allTime(name).series).sort().reverse();
+	const ids = [...new Set(days.flatMap((d) => [d.slice(0, 7), d.slice(0, 4)]))];
+	recapDialog({
+		name,
+		periods: ids.map((id) => ({ id, title: bucketName(id, { month: "long", year: "numeric" }) })),
+		dataFor: (id) => {
+			const [y, m] = id.split("-").map(Number); // period() kennt keine einzelnen Monate
+			const data = counts(name, ...(m ? [new Date(y, m - 1, 1) / 1000, new Date(y, m, 1) / 1000] : period(id)), day);
+			return recapData(data, data.series);
+		},
+		imageFor: ({ songs: [song] }) => photo(song),
+	});
+}
+
 function profile(p, v) {
 	const hidden = excluded(p.name);
 	const names = [p.name];
@@ -1030,7 +1168,8 @@ function profile(p, v) {
 				[num(p.topArtists.length), "artists", versusOld((d) => d.topArtists.length)],
 				[num(p.topAlbums.length), "albums", versusOld((d) => d.topAlbums.length)],
 			], nowPlaying(p.name), sentences(p, days).map((text) => h("p", { textContent: `${text}.` })),
-			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`))),
+			h("p", { className: "muted" }, `Streaming since ${date(p.since)}.`, quiet && ` Last streamed on ${date(all.last)}.`),
+			h("button", { textContent: "Create recap image", onclick: () => openRecap(p.name) }))),
 		trackRanking(names, p.topSongs, "tracks", move("songs")),
 		ranking("artists", "Top artists", p.topArtists, artistText, move("artists")),
 		albumRanking(p, names, p.topAlbums, "albums", move("albums")),
@@ -1214,15 +1353,31 @@ function peopleBand(people) {
 }
 
 // Wie viel zwei oder mehr Personen gemeinsam haben: jeder Balken sind alle Streams einer Person, und alle
-// Balken überlappen sich genau in dem Anteil, der auf dasselbe fällt.
-function match(people, share, what) {
+// Balken überlappen sich genau in dem Anteil, der auf dasselbe fällt. common = das Gemeinsame, link(item) führt dorthin.
+function match(people, share, what, common, link) {
 	const length = 100 / (2 - share);
 	const start = 100 - length;
+	const shared = `${common.length === 1 ? what.slice(0, -1) : what} in common`;
+	const few = share < 0.1 && common.length > 0; // "4%" sagt wenig, die Anzahl mehr
 	return h("div", { className: "match" },
-		h("p", {}, h("b", { textContent: percent(share) }), ` the same ${what}`),
+		h("p", {}, h("b", { textContent: few ? num(common.length) : percent(share) }), few ? ` ${shared}` : ` the same ${what}`),
 		css(h("div", { className: "bars", role: "img", ariaLabel: `${percent(share)} of the streams go to the same ${what}` },
 			people.map((p, i) => css(h("i"), { "--who": p.color, "margin-left": `${(start * i) / (people.length - 1)}%` })), share > 0 && h("span")),
-		{ "--length": `${length}%`, "--start": `${start}%`, "--both": `${length - start}%` }));
+		{ "--length": `${length}%`, "--start": `${start}%`, "--both": `${length - start}%` }),
+		h("p", { className: "behind" }, few ? `${percent(share)} of the streams` : common.length ? `${num(common.length)} ${shared}` : `No ${what} in common yet`,
+			common.length > 0 && [", most played together: ", and(common.slice(0, 3).map(link))]));
+}
+
+// Was die anderen im Zeitraum oft hören und p in der ganzen Historie noch nie. Was p ausgeblendet hat, zählt als gehört.
+function tips(p, people, names) {
+	const others = people.filter((o) => o !== p);
+	const hidden = excluded(p.name);
+	const picks = recommendations(allTime(p.name), others).filter(({ song }) => !hidden.some((x) => x.key === song.key && x.artists.some((a) => song.artists.has(a))));
+	const row = plain(({ song, from }) => ({ ...songText(names)(song), extra: h("span", { className: "n" }, num(song.count),
+		others.length > 1 && h("small", {}, dot(others[from].color), others[from].name)) }));
+	return own(people, p, h("div", {}, h("h3", {}, "For ", who(p.name)),
+		h("p", { className: "note", textContent: picks.length ? `${others.length > 1 ? "The others play" : `${others[0].name} plays`} these a lot, ${p.name} never did.` : "Nothing new found." }),
+		picks.length > 0 && list(picks, row, 5)));
 }
 
 function compare(people, names, v) {
@@ -1261,12 +1416,11 @@ function compare(people, names, v) {
 	const content = [
 		leaderboard(people, people.map((p) => ({ ms: p.ms, count: p.total, guessed: p.guessed }))),
 		section("match", "Match", h("div", { className: "pair" },
-			match(people, overlap(artists, people.map((p) => p.topArtists)), "artists"),
-			match(people, overlap(songs, people.map((p) => p.topSongs)), "tracks")),
+			match(people, overlap(artists, people.map((p) => p.topArtists)), "artists", artists, (a) => navLink(href(names, { artist: a.name }), {}, a.name)),
+			match(people, overlap(songs, people.map((p) => p.topSongs)), "tracks", songs, (s) => navLink(href(names, { title: s.title, artist: s.artist }), {}, s.title))),
 		h("p", { className: "note", textContent: "Each bar is everything one person played. Where the bars overlap, those streams go to the same artists or tracks. At 100% everyone plays the same things equally often." })),
-		people.some((p) => p.total) && section(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", lineChart(people, v.range)),
-		clocks(people),
-		weekdays(people),
+		people.some((p) => p.total) && trends(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", people, v.range),
+		asPair(people) ? h("div", { className: "pair" }, clocks(people), weekdays(people)) : [clocks(people), weekdays(people)],
 		section("in-common", "In common",
 			!artists.length && !songs.length && !albums.length && h("p", { textContent: "Nothing yet." }),
 			songs.length > 0 && [
@@ -1275,6 +1429,7 @@ function compare(people, names, v) {
 				top(songs, shared(songs, songLine)),
 			],
 			h("div", { className: "pair" }, block("Artists", artists, shared(artists, artistText(people[0]))), block("Albums", albums, shared(albums, albumText)))),
+		people.some((p) => p.total) && section("recommendations", "Recommendations", h("div", { className: "clocks" }, people.map((p) => tips(p, people, names)))),
 		section("side-by-side", "Side by side", h("div", { className: "wide", tabIndex: 0, role: "region", ariaLabel: "Side by side" }, h("table", {},
 			h("thead", {}, h("tr", {}, h("td"), people.map((p) => css(h("th", { scope: "col" }, who(p.name)), { "--who": p.color })))),
 			h("tbody", {},
@@ -1501,11 +1656,13 @@ async function show(full = false) {
 	else page = people.length > 1 ? compare(people, found, v) : profile(people[0], v);
 	chips(names, target); // jetzt ist die Uhr jeder Person bekannt
 	finder.parentNode.hidden = !people.length;
+	const picking = document.activeElement.matches("nav select"); // die Leiste wird neu gebaut, mit der Tastatur geht es dort weiter
 	main.replaceChildren(...[
 		errors.map(([name, message]) => h("p", { className: "error", textContent: `${name}: ${message}` })),
 		offline.map((p) => h("p", { className: "error", textContent: `${p.name}: showing saved data. ${p.offline}` })),
 		page,
 	].flat(Infinity).filter(Boolean));
+	if (picking) main.querySelector("nav select")?.focus({ preventScroll: true });
 }
 
 document.querySelector("#add form").append(Object.assign(nameField(), { autofocus: true }), h("button", { className: "loud", textContent: "Add" }));
