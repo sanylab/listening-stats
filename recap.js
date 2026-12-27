@@ -1,6 +1,7 @@
 // Monats- und Jahresrückblick als Bild zum Speichern und Teilen.
-import { drawCover, drawSound, palette, soundColors, theme } from "./art.js?v=13";
-import { streaks } from "./insights.js?v=13";
+import { drawCover, palette, theme, tileColors } from "./art.js?v=14";
+import { drawRiver } from "./waves.js?v=14";
+import { streaks } from "./insights.js?v=14";
 
 const ADDRESS = "sanylab.github.io/listening-stats";
 const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
@@ -57,10 +58,10 @@ export function drawRecap(canvas, { data, title, name, format, image, colors }) 
 	Object.assign(canvas, { width, height });
 	const c = canvas.getContext("2d");
 	const { songs, artists } = data;
-	const sound = palette(songs[0]?.release || songs[0]?.title || title);
+	const tile = palette(songs[0]?.release || songs[0]?.title || title);
 	const photo = readable(image) ? image : null;
-	// Farben eines unlesbaren Bildes passen nicht zum Klangbild
-	const tones = theme((photo || !image) && colors || soundColors(sound));
+	// Farben eines unlesbaren Bildes passen nicht zum Fluss
+	const tones = theme((photo || !image) && colors || tileColors(tile));
 	const color = Object.fromEntries(Object.entries(tones).map(([key, value]) => [key.slice(2), `rgb(${value.map((v) => Math.round(v * 255)).join(" ")})`]));
 	c.fillStyle = color.page;
 	c.fillRect(0, 0, width, height);
@@ -68,11 +69,9 @@ export function drawRecap(canvas, { data, title, name, format, image, colors }) 
 	// Fehlende Zeilen kommen dem Bild oben zugute, so bleibt unten kein Loch
 	const missing = (list) => 5 - Math.max(1, list.length);
 	const head = story ? 390 + missing(songs) * 76 + missing(artists) * 52 : 300 + Math.min(missing(songs), missing(artists)) * 80;
-	// nur die ersten Wörter: lange Titel würden zu Gewimmel
-	const words = (songs[0]?.title || title).split(/\s+/).slice(0, 3).join(" ");
 	c.save();
 	if (photo) drawCover(c, photo, width, head, colors?.light ?? 0.5, 0.5);
-	else drawSound(c, { name: words, colors: sound }, width, head);
+	else drawRiver(c, { layers: data.river?.layers, colors: tile }, width, head);
 	c.restore();
 
 	const font = (size, weight) => (c.font = `${weight} ${size}px ${FONT}`);
@@ -218,7 +217,7 @@ export function recapDialog({ periods, dataFor, imageFor, name }) {
 					download.disabled = share.disabled = false;
 				}, "image/png");
 			};
-			// sofort ohne Bild, das Cover ersetzt das Klangbild, sobald es da ist
+			// sofort ohne Bild, das Cover ersetzt den Fluss, sobald es da ist
 			paint();
 			const found = await Promise.resolve(imageFor?.(data)).catch(() => null);
 			if (found && run === latest) paint(found);

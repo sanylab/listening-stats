@@ -1,13 +1,14 @@
-import { FINE, NEUTRAL, coverColors, drawCover, drawSound, paint, palette, ringCurve, shades, soundColors } from "./art.js?v=13";
-import { RIM, clash, playInView } from "./clash.js?v=13";
-import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=13";
-import { clearCache, load, overview, playingNow } from "./data.js?v=13";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=13";
-import { recapData, recapDialog } from "./recap.js?v=13";
+import { FINE, NEUTRAL, coverColors, drawCover, paint, palette, ringCurve, shades, tileColors } from "./art.js?v=14";
+import { RIM, clash, playInView } from "./clash.js?v=14";
+import { archiveUrl, dropWaiting, knownCover, large, searchCover, searchGenre } from "./covers.js?v=14";
+import { clearCache, load, overview, playingNow } from "./data.js?v=14";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, sentences, streaks } from "./insights.js?v=14";
+import { recapData, recapDialog } from "./recap.js?v=14";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=14";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=13";
+} from "./stats.js?v=14";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -305,7 +306,7 @@ function dial(name) {
 const allTime = (name) => counts(name, 0, Infinity, day);
 const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
 
-// --- Cover und Klangbilder ---------------------------------------------------
+// --- Cover und Bilder aus dem Hörverlauf -------------------------------------
 
 // Cover und Genres kommen von Apple und dem Internet Archive: erst nach einem Ja. "1" = ja, "0" = nein, null = noch nicht entschieden
 let choice = stored("bilder");
@@ -356,35 +357,55 @@ const visible = new IntersectionObserver((entries) => {
 	}
 }, { rootMargin: "200px" });
 
-// item: {artist, release, title, cover} für die Suche; dazu wahlweise upright (Artist), tracks() (Songs eines Albums)
-// und invented (Beispiel: nie danach suchen). label ist der Text, den das Klangbild zeichnet.
-const soundOf = (item, label) => ({ name: label, upright: item.upright, tracks: item.tracks?.(), colors: palette(item.upright ? label : item.release || label) });
+// Zeitachse aller Bilder einer Seite: der gewählte Zeitraum, ab da, wo nennenswert gehört wurde
+let shownRange = [];
+const spanOf = (range, series) => range.slice(firstOf(valuesOf(series, range)));
+// Für Listen aus der ganzen Historie
+const wholeSpan = (name) => (oldest(name) ? spanOf(buckets(oldest(name), Date.now() / 1000, month), allTime(name).series) : []);
+const merged = (list) => {
+	const all = {};
+	for (const series of list) for (const [b, n] of Object.entries(series ?? {})) all[b] = (all[b] ?? 0) + n;
+	return all;
+};
+const river = (songs, range = shownRange) => {
+	const found = range.length ? riverOf(songs.slice(0, innerWidth < 620 ? 5 : 11), range) : null;
+	return found && { layers: found.layers, ticks: axisTicks(found.range) };
+};
 
-const pageColors = () => ["--line", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
+// item: {artist, release, title, cover} für die Suche; dazu wahlweise series (Verlauf, auch als Funktion), range (eigene Zeitachse),
+// upright (Artist) und invented (Beispiel: nie danach suchen). label ist der Name auf dem Ersatz-Cover.
+const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
+const valuesIn = (item, range) => valuesOf(typeof item.series === "function" ? item.series() : item.series, range);
+const pageColors = () => ["--page", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
 function repaint(colors) {
 	paint(colors);
-	document.querySelectorAll(".cover canvas").forEach((el) => el.draw());
+	document.querySelectorAll(".cover canvas:not(.trace)").forEach((el) => el.draw());
 }
 
-// Feld mit Cover oder Klangbild, gefüllt erst, wenn es zu sehen ist
+// Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
 	box.setAttribute("aria-hidden", "true");
-	const sound = () => {
+	const range = item.range ?? shownRange;
+	const big = extra === "big";
+	const sleeve = () => {
 		if (box.firstChild) return;
-		const picture = soundOf(item, label);
+		const picture = { name: label, artist: item.artist !== label && item.artist, values: valuesIn(item, range), colors: colorsOf(item, label) };
 		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
-		box.append(canvas("", (c, width, height) => drawSound(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
+		box.append(canvas("", (c, width, height) => drawSleeve(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
-	const image = (src, onerror) => h("img", { alt: "", onerror, onload: (e) => box.replaceChildren(e.target), src });
+	const image = (src, onerror) => h("img", { alt: "", onerror, onload: (e) => {
+		box.replaceChildren(e.target);
+		if (big) box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height)));
+	}, src });
 	const search = async () => {
 		const url = external && await searchCover(item); // inzwischen vielleicht abgeschaltet
-		if (url && external) image(url, sound);
-		else sound();
+		if (url && external) image(url, sleeve);
+		else sleeve();
 	};
 	jobs.set(box, () => {
-		if (!external || item.invented) return sound();
-		setTimeout(sound, 400); // dauert die Suche, ist das Feld so lange nicht leer
+		if (!external || item.invented) return sleeve();
+		setTimeout(sleeve, 400); // dauert die Suche, ist das Feld so lange nicht leer
 		if (item.cover) image(archiveUrl(item.cover), search);
 		else search();
 	});
@@ -392,7 +413,7 @@ function cover(item, label, extra = "small") {
 	return box;
 }
 
-// Fertig geladene große Bilder: beim Wechsel des Zeitraums blitzt das Klangbild so nicht noch einmal auf
+// Fertig geladene große Bilder: beim Wechsel des Zeitraums blitzt das Ersatzbild so nicht noch einmal auf
 const photos = new Map();
 async function openPhoto(url) {
 	if (!photos.has(url)) {
@@ -435,15 +456,15 @@ const neutral = () => {
 	repaint(NEUTRAL);
 };
 
-// Bild über die ganze Breite: sofort das Klangbild, das Cover ersetzt es, sobald es da ist.
-// picture = Promise von photo(), tint = die Seite nimmt die Farben an, place siehe drawCover()
-function band(picture, sound, tint, place) {
+// Bild über die ganze Breite: sofort der Fluss, das Cover ersetzt ihn, sobald es da ist.
+// picture = Promise von photo(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an, place siehe drawCover()
+function band(picture, look, tint, place) {
 	let found;
 	const el = canvas("band", (c, width, height) =>
-		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawSound(c, sound, width, height, true));
+		found ? drawCover(c, found.img, width, height, found.colors.light, place) : drawRiver(c, look, width, height));
 	if (tint) {
 		leader = el;
-		repaint(soundColors(sound.colors));
+		repaint(tileColors(look.colors));
 	}
 	picture?.then((result) => {
 		if (!result) return;
@@ -459,11 +480,10 @@ function band(picture, sound, tint, place) {
 const artistItem = (p, artist) => {
 	const songs = p.topSongs.filter((s) => s.artists.has(artist.key));
 	const song = songs.find((s) => splitArtists(s.artist)[0] === artist.key) ?? songs[0];
-	return { artist: artist.name, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "", upright: true };
+	return { artist: artist.name, release: song?.release ?? "", title: song?.title ?? "", cover: song?.cover ?? "", upright: true, series: artist.series ?? p.artists?.get(artist.key)?.series };
 };
 const albumItem = (p, a) => ({
-	artist: a.artist, release: a.release || a.title, title: "", cover: a.cover,
-	tracks: () => p.topSongs.filter((s) => s.release === (a.release || a.title)),
+	artist: a.artist, release: a.release || a.title, title: "", cover: a.cover, series: a.series,
 });
 
 // --- Diagramme ---------------------------------------------------------------
@@ -1118,11 +1138,11 @@ const plays = (entry) => h("p", { className: "plays" }, h("b", { textContent: nu
 // --- Profil ------------------------------------------------------------------
 
 // Der meistgehörte Song des Zeitraums, ohne Streams der Name
-function personHero(name, songs, zeit, text, linked) {
+function personHero(name, songs, zeit, text, linked, look = river(songs)) {
 	const [song] = songs;
 	const credit = h("small", { className: "credit" });
-	if (!song) return hero(band(null, soundOf({}, name), true), [h("h1", {}, h("span", { className: "who" }, dial(name), name)), h("p", { className: "by", textContent: text })]);
-	return hero(band(firstPhoto(songs.slice(0, 10), credit), soundOf(song, song.title), true), [
+	if (!song) return hero(css(band(null, { colors: palette(name) }, true), { height: "72px" }), [h("h1", {}, h("span", { className: "who" }, dial(name), name)), h("p", { className: "by", textContent: text })]);
+	return hero(band(firstPhoto(songs.slice(0, 10), credit), { ...look, colors: colorsOf(song, song.title) }, true), [
 		credit,
 		h("h1", { className: song.title.length > 30 ? "long" : "" },
 			h("small", {}, linked ? who(name) : h("span", { className: "who" }, dial(name), name), `’s most played song${during(zeit)}`),
@@ -1133,10 +1153,10 @@ function personHero(name, songs, zeit, text, linked) {
 }
 
 // Zuletzt Gehörtes, unabhängig vom gewählten Zeitraum (deshalb Links ohne Zeitraum)
-const recentStreams = (name) => section("recent", "Recently played",
+const recentStreams = (name, range = wholeSpan(name)) => section("recent", "Recently played",
 	list(loaded.get(name.toLowerCase()).rows.slice(0, 250), ([ts, artist, title, , , release, cover_]) =>
 		h("li", {}, navLink(href([name], { title, artist }, ""), { className: "row" },
-			cover({ artist, release, title, cover: cover_ }, title), titled(title, artist),
+			cover({ artist, release, title, cover: cover_, range, series: () => findSong(allTime(name), title, artist)?.series }, title), titled(title, artist),
 			h("small", { className: "n", textContent: ago(ts), title: new Date(ts * 1000).toLocaleString("en-GB") })))));
 
 // Gemerkt, damit beim Zurückgehen gleich alles so hoch ist wie vorher: sonst verrutscht die Stelle, an der man war.
@@ -1183,7 +1203,9 @@ function openRecap(name) {
 		dataFor: (id) => {
 			const [y, m] = id.split("-").map(Number); // period() kennt keine einzelnen Monate
 			const data = counts(name, ...(m ? [new Date(y, m - 1, 1) / 1000, new Date(y, m, 1) / 1000] : period(id)), day);
-			return recapData(data, data.series);
+			const range = Object.keys(data.series).sort();
+			const days = buckets(new Date(`${range[0]}T12:00`) / 1000, new Date(`${range.at(-1)}T12:00`) / 1000, m ? day : month);
+			return { ...recapData(data, data.series), river: river(data.topSongs, days) };
 		},
 		imageFor: ({ songs: [song] }) => photo(song),
 	});
@@ -1215,6 +1237,7 @@ function profile(p, v) {
 	const versusOld = (value) => old && change(value(p), value(old));
 	const fresh = discoveries(all, p, v.from, p.since);
 	const lost = all.last < daysAgo(90) ? [] : forgotten(all); // sonst wären es einfach alle Lieblingssongs
+	const whole = wholeSpan(p.name);
 	const artistText = (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, a) });
 	const days = (Math.min(Date.now() / 1000, v.to) - Math.max(v.from, p.since)) / 86400;
 	const content = [
@@ -1240,7 +1263,7 @@ function profile(p, v) {
 			h("div", { className: "pair" }, block("Tracks", fresh.songs, songText(names)), block("Artists", fresh.artists, artistText))),
 		lost.length > 0 && section("forgotten", "Forgotten favorites", h("p", { className: "note", textContent: "At least 10 streams, but none in the last 90 days." }),
 			// aus der ganzen Historie, deshalb Links ohne Zeitraum
-			list(lost, plain((s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }, ""), image: s,
+			list(lost, plain((s) => ({ title: s.title, sub: s.artist, url: href(names, { title: s.title, artist: s.artist }, ""), image: { ...s, range: whole },
 				extra: h("span", { className: "n" }, num(s.count), h("small", { textContent: `last ${date(s.last)}` })) })))),
 		hidden.length > 0 && h("p", { className: "note" }, "Not counted (this browser only): ",
 			hidden.map((x, i) => h("button", {
@@ -1272,7 +1295,7 @@ async function preview(name, total, alive) {
 	const range = Object.keys(perYear).sort();
 	while (range.length && !perYear[range[0]]) range.shift();
 	return [
-		personHero(name, p.topSongs, "", "Preview"),
+		personHero(name, p.topSongs, "", "Preview", false, range.length ? { layers: [{ title: name, first: true, values: range.map((y) => perYear[y] ?? 0) }], ticks: range.map((y, i) => [i, y]) } : {}),
 		h("section", {}, figures([total], [
 			songs && [num(songs.total_recording_count), plural(songs.total_recording_count, "track")],
 			artists && [num(artists.total_artist_count), plural(artists.total_artist_count, "artist")],
@@ -1293,9 +1316,10 @@ function songPage(people, song, names, v) {
 	const title = known?.title ?? song.title;
 	const artist = known?.artist ?? song.artist;
 	const image = { artist, release: known?.release ?? "", title, cover: known?.cover ?? "" };
+	const look = river(hits.flatMap((hit, i) => (hit ? [{ title: people.length > 1 ? names[i] : title, series: hit.series }] : [])));
 
 	return [
-		hero(band(photo(image), soundOf(image, title), true), [headline(title),
+		hero(band(photo(image), { ...look, colors: colorsOf(image, title) }, true), [headline(title),
 			h("p", { className: "by" }, artistLinks(names, artist),
 				image.release && h("span", { className: "muted" }, " · ", navLink(href(names, { album: image.release, artist }), {}, image.release)))]),
 		bar(people, v.zeit, [], true),
@@ -1329,6 +1353,16 @@ const part = (people, p, v, entry, content) => own(people, p, h("section", {},
 	people.length > 1 && h("h2", {}, who(p.name)),
 	entry ? content() : h("p", { textContent: v.zeit ? "Not streamed in this time range." : "Not streamed yet." })));
 
+// Songs aller Personen zusammengezählt, für den Kopf von Album- und Artist-Seite
+function sharedSongs(people, wanted) {
+	const found = new Map();
+	for (const s of people.flatMap((p) => p.topSongs.filter(wanted))) {
+		const known = found.get(s.key);
+		found.set(s.key, known ? { ...known, count: known.count + s.count, series: merged([known.series, s.series]) } : s);
+	}
+	return [...found.values()].sort((a, b) => b.count - a.count);
+}
+
 // --- Album-Seite -------------------------------------------------------------
 
 function albumPage(people, target, names, v) {
@@ -1342,7 +1376,7 @@ function albumPage(people, target, names, v) {
 	const image = albumItem(owner, known ?? { artist, title, cover: "" });
 
 	return [
-		hero(band(photo(image), { ...soundOf(image, title), tracks: null }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
+		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.release === image.release && [...s.artists].some((a) => splitArtists(artist).includes(a)))), colors: colorsOf(image, title) }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, hits),
 		people.map((p, i) => {
@@ -1378,7 +1412,7 @@ function artistPage(people, target, names, v) {
 	const image = owner < 0 ? { artist: name, release: "", title: "", cover: "", upright: true } : artistItem(people[owner], entries[owner]);
 
 	return [
-		hero(band(photo(image), { ...soundOf(image, name), upright: false }, true), [headline(name, "Artist")]),
+		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.artists.has(key))), colors: colorsOf(image, name) }, true), [headline(name, "Artist")]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, entries),
 		people.map((p, i) => {
@@ -1406,7 +1440,7 @@ function peopleBand(people) {
 	const n = people.length;
 	const root = getComputedStyle(document.documentElement);
 	return css(h("div", { className: "band-row" }, people.map((p, i) =>
-		band(photo(p.topSongs?.[0]), { name: p.name, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, false, n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
+		band(photo(p.topSongs?.[0]), { ...river(p.topSongs ?? []), colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, false, n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
 	{ "--columns": n > 4 ? Math.ceil(n / 2) : n, "--narrow": n > 3 ? 2 : 1 });
 }
 
@@ -1456,12 +1490,12 @@ function compare(people, names, v) {
 		});
 	};
 	// ein gemeinsamer Artist kommt ohne Schlüssel: der erste Name ist er selbst
-	const artistText = (p) => (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, { name: a.name, key: a.key ?? splitArtists(a.name)[0] }) });
+	const artistText = (p) => (a) => ({ title: a.name, url: href(names, { artist: a.name }), image: artistItem(p, { name: a.name, key: a.key ?? splitArtists(a.name)[0], series: a.series ?? merged(people.map((o) => o.artists.get(splitArtists(a.name)[0])?.series)) }) });
 	const songLine = (s) => {
 		const first = winner(s.firsts);
-		return { ...songText(names)(s), sub: `${s.artist} · first: ${people[first].name}, ${date(s.firsts[first])}` };
+		return { ...songText(names)(s), image: { ...s, series: () => merged(people.map((p) => findSong(p, s.title, s.artist)?.series)) }, sub: `${s.artist} · first: ${people[first].name}, ${date(s.firsts[first])}` };
 	};
-	const albumText = (a) => ({ title: a.title, sub: a.artist, url: href(names, { album: a.title, artist: a.artist }), image: albumItem(people[0], a) });
+	const albumText = (a) => ({ title: a.title, sub: a.artist, url: href(names, { album: a.title, artist: a.artist }), image: { ...albumItem(people[0], a), series: () => merged(people.map((p) => findAlbum(p, a.title, a.artist)?.series)) } });
 
 	const only = (p) => {
 		const others = people.filter((o) => o !== p);
@@ -1514,26 +1548,29 @@ function compare(people, names, v) {
 
 // --- Startseite --------------------------------------------------------------
 
-// Erfundene Songs und Artists: [Titel, Artist, Album, Streams]
+// Erfundene Songs und Artists: [Titel, Artist, Album, Streams, Tage seit der stärksten Zeit]
 const INVENTED = [
-	["Neon auf Asphalt", "Mira Falk", "Nachtlinie", 412], ["Paper Moons", "The Lowlights", "Slow Exit", 367], ["Klares Wasser", "Oda Brandt", "Ufer", 311],
-	["Left on Read", "Juno Park", "Typing …", 254], ["Rooftop Radio", "Mira Falk", "Nachtlinie", 231], ["Gravity Kids", "Halfway Home", "Orbit", 176],
+	["Neon auf Asphalt", "Mira Falk", "Nachtlinie", 412, 215], ["Paper Moons", "The Lowlights", "Slow Exit", 367, 60], ["Klares Wasser", "Oda Brandt", "Ufer", 311, 300],
+	["Left on Read", "Juno Park", "Typing …", 254, 130], ["Rooftop Radio", "Mira Falk", "Nachtlinie", 231, 190], ["Gravity Kids", "Halfway Home", "Orbit", 176, 20],
 ];
-function example() {
+function invented() {
 	let seed = 42;
 	const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // feste Folge: jeder Besuch zeigt dasselbe
-	const rows = INVENTED.flatMap(([title, artist, release, n]) => Array.from({ length: n }, () => {
+	const rows = INVENTED.flatMap(([title, artist, release, n, peak]) => Array.from({ length: n }, () => {
 		const time = new Date();
-		time.setDate(time.getDate() - Math.floor(random() * 364) - 1);
+		time.setDate(time.getDate() - Math.min(364, 1 + Math.floor(Math.abs(peak + (random() + random() + random() - 1.5) * (random() < 0.8 ? 90 : 240)))));
 		time.setHours(7 + Math.floor(17 * Math.max(random(), random()))); // abends mehr
 		return [Math.floor(time / 1000), artist, title, "", 190_000, release];
 	}));
 	const p = { name: "nova", ...count(rows) };
-	const songs = p.topSongs.map((s) => ({ ...s, invented: true }));
+	shownRange = buckets(daysAgo(364), Date.now() / 1000, month);
+	return { p, songs: p.topSongs.map((s) => ({ ...s, invented: true })) };
+}
+function example({ p, songs }) {
 	const [song] = songs;
 	return section("", "What you get", h("p", { className: "note", textContent: "An example with made-up data." }),
 		h("div", { className: "example" },
-			band(null, soundOf(song, song.title)),
+			band(null, { ...river(songs), colors: colorsOf(song, song.title) }),
 			h("div", { className: "lead" }, h("p", {}, h("small", { textContent: "nova’s most played song of this year" }), h("strong", { textContent: song.title }), song.artist), plays(song)),
 			h("div", { className: "inside" }, top(songs, (s) => ({ title: s.title, sub: s.artist, image: s })), h("div", { className: "pair" }, clocks([p]), weekdays([p])))));
 }
@@ -1543,17 +1580,20 @@ function start() {
 	const input = nameField();
 	const favorites = h("div", { className: "favorites" });
 	fillFavorites(favorites);
-	const look = { name: "Whose music", colors };
+	const data = invented();
+	const look = { ...river(data.songs), colors };
+	const flow = look.layers.find((l) => l.first); // hier schwimmt mit, was eingetippt wird
+	flow.title = "Whose music?";
 	const picture = band(null, look, true);
 	input.addEventListener("input", () => {
-		look.name = input.value.trim() || "Whose music";
+		flow.title = input.value.trim() || "Whose music?";
 		picture.draw();
 	});
 	return [
 		h("div", { className: "hero" }, picture),
 		h("div", { className: "start" }, h("h1", { textContent: "Whose music?" }), h("form", { onsubmit: addPerson }, input, h("button", { className: "loud", textContent: "Show" })), favorites,
 			h("p", { className: "note" }, "No username yet? Sign up at ", h("a", { href: "https://listenbrainz.org", textContent: "listenbrainz.org" }), ", connect the player you listen with, then type your name here. Tap the star next to a name to keep it on this page.")),
-		example(),
+		example(data),
 	];
 }
 
@@ -1702,7 +1742,7 @@ async function show(full = false) {
 	let empty;
 	if (full || names.some((n) => !loaded.has(key(n)) || pending.includes(key(n)))) {
 		if (names.length > 1) neutral();
-		empty = h("div", { className: "hero" }, names.length > 1 ? peopleBand(names.map((name, i) => ({ name, color: color(i) }))) : band(null, soundOf({}, names[0]), true));
+		empty = h("div", { className: "hero" }, names.length > 1 ? peopleBand(names.map((name, i) => ({ name, color: color(i) }))) : band(null, { colors: palette(names[0]) }, true));
 		previews.append(empty);
 		main.replaceChildren(h("div", { className: "loading" }, text, progress), previews);
 	}
@@ -1720,6 +1760,7 @@ async function show(full = false) {
 	const found = names.filter((n) => loaded.has(key(n)));
 	const v = view(found, zeit);
 	const people = found.map((n) => person(n, names.indexOf(n), v));
+	shownRange = v.bucket === month ? spanOf(v.range, merged(people.map((p) => p.series))) : v.range;
 	const offline = people.filter((p) => p.offline);
 	let page;
 	if (!people.length) page = start(); // niemand geladen: unter der Meldung gleich noch einmal fragen

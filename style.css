@@ -1,4 +1,4 @@
-/* Immer dunkel. Die Farben der Seite setzt app.js aus dem Cover oder dem Klangbild, hier stehen nur die Startwerte.
+/* Immer dunkel. Die Farben der Seite setzt app.js aus dem Cover oder einer Palette, hier stehen nur die Startwerte.
    Personen im Vergleich: die dunklen Stufen einer geprüften Palette. */
 :root {
 	color-scheme: dark;
@@ -175,10 +175,11 @@ dt { color: var(--muted); }
 .facts button { justify-self: start; font-size: 16px; }
 .now:empty { display: none; }
 
-/* Cover oder Klangbild */
+/* Cover oder Ersatz aus dem Hörverlauf */
 .cover { display: block; flex: none; overflow: hidden; width: 56px; aspect-ratio: 1; border-radius: 4px; background: var(--card); }
 .cover > * { width: 100%; height: 100%; object-fit: cover; }
-.cover.big { width: 100%; }
+.cover.big { position: relative; width: 100%; }
+.cover .trace { position: absolute; inset: 0; }
 
 /* Bestenlisten: Platz 1 groß und beim Scrollen langer Listen immer zu sehen */
 .top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px 56px; align-items: start; }

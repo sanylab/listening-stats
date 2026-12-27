@@ -1,0 +1,232 @@
+// Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
+// (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
+import { contrast, css, rgb } from "./art.js?v=14";
+
+const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+// Streams je Eintrag von range. series darf feiner sein (Tage, range in Monaten).
+export function history(series, range) {
+	const length = range[0]?.length;
+	const found = {};
+	for (const [bucket, n] of Object.entries(series ?? {})) found[bucket.slice(0, length)] = (found[bucket.slice(0, length)] ?? 0) + n;
+	return range.map((b) => found[b] ?? 0);
+}
+
+// Erste Stelle, an der nennenswert gehört wurde (2 % des Höchsten), mit einem Schritt Anlauf
+export function firstOf(totals) {
+	const limit = Math.max(...totals) * 0.02;
+	return Math.max(0, totals.findIndex((n) => n > limit) - 1);
+}
+
+// Mehrere Verläufe als Schichten, sortiert nach ihrem Höhepunkt; first = der erste der Liste
+export function riverOf(items, range) {
+	const layers = items.map(({ title, series }, i) => ({ title, first: !i, values: history(series, range) })).filter(({ values }) => values.some(Boolean));
+	if (!layers.length) return null;
+	const start = firstOf(range.map((_, i) => sum(layers.map(({ values }) => values[i]))));
+	return { range: range.slice(start), layers: layers.map((l) => ({ ...l, values: l.values.slice(start) })) };
+}
+
+// n Punkte zwischen den Werten, weich. Nur gemittelt, nie überschwingend: gestapelte Schichten bleiben lückenlos und nie unter 0.
+export function dense(values, n) {
+	const list = values.length > 1 ? values : [values[0], values[0]];
+	const steps = list.length - 1;
+	let line = Array.from({ length: n }, (_, i) => {
+		const t = (i / (n - 1)) * steps;
+		const k = Math.min(Math.floor(t), steps - 1);
+		return list[k] + (list[k + 1] - list[k]) * (t - k);
+	});
+	const radius = Math.min(Math.max(Math.round((0.42 * n) / steps), Math.round(n * 0.02)), n >> 3); // viele Schritte: trotzdem Wellen, keine Nadeln
+	for (let pass = 0; pass < 2 && radius; pass++) {
+		let total = line[0] * (radius + 1) + sum(line.slice(0, radius));
+		const last = line;
+		line = last.map((_, i) => {
+			total += last[Math.min(n - 1, i + radius)] - last[Math.max(0, i - radius - 1)];
+			return Math.max(0, total / (2 * radius + 1));
+		});
+	}
+	return line;
+}
+
+const mix = (a, b, part) => a.map((v, i) => v + (b[i] - v) * part);
+const area = (c, upper, lower, at) => {
+	c.beginPath();
+	upper.forEach((y, i) => c.lineTo(at(i), y));
+	for (let i = lower.length - 1; i >= 0; i--) c.lineTo(at(i), lower[i]);
+	c.closePath();
+};
+
+// Der Name schwimmt im Band mit: jeder Buchstabe so groß, wie es dort dick ist, und so geneigt wie die Welle.
+// Gesucht wird die Stelle, an der er am größten steht. Liefert nichts, wenn er nirgends lesbar hineinpasst.
+function swim(c, title, upper, lower, step, width, most, steep = 0.75) {
+	const short = title.split(/\s+[-–(\[]/)[0].trim() || title; // ohne "- Piano Version"
+	// verbundene Schriften (Arabisch, Hindi …) dürfen nicht zerlegt werden
+	const letters = /[\u0590-\u08ff\u0900-\u109f]/.test(short) ? [short] : [...short];
+	c.font = `600 100px ${FONT}`;
+	const ends = letters.map((_, i) => c.measureText(letters.slice(0, i + 1).join("")).width / 100); // mit den Abständen im Wort
+	const at = (list, x) => {
+		const t = Math.min(list.length - 1.001, Math.max(0, x / step));
+		const k = Math.floor(t);
+		return list[k] + (list[k + 1] - list[k]) * (t - k);
+	};
+	const middle = upper.map((y, i) => (y + lower[i]) / 2);
+	const near = 5;
+	const angles = middle.map((_, i) => {
+		const [a, b] = [Math.max(0, i - near), Math.min(middle.length - 1, i + near)];
+		return Math.atan((middle[b] - middle[a]) / ((b - a) * step));
+	});
+	// erlaubte Schriftgröße an jeder Stelle; sie wächst und schrumpft nur langsam, sonst springen die Buchstaben. Bis 13 px darf sie sofort, damit auch in schmale Wellen ein Name passt
+	const sizes = upper.map((y, i) => (Math.abs(angles[i]) > steep ? 0 : Math.min(most, (lower[i] - y) * Math.cos(angles[i]) * 0.62)));
+	for (let i = 1; i < sizes.length; i++) sizes[i] = Math.min(sizes[i], Math.max(13, sizes[i - 1] + step * 0.24));
+	for (let i = sizes.length - 2; i >= 0; i--) sizes[i] = Math.min(sizes[i], Math.max(13, sizes[i + 1] + step * 0.24));
+	let best = null;
+	for (let start = 14; start < width - 30; start += 7) {
+		const glyphs = [];
+		let x = start;
+		for (let i = 0; i < letters.length; i++) {
+			const wide = ends[i] - (ends[i - 1] ?? 0);
+			const size = at(sizes, x + (wide * at(sizes, x)) / 2);
+			const angle = at(angles, x + (wide * size) / 2);
+			if (size < 12 || Math.abs(angle - (glyphs.at(-1)?.angle ?? angle)) > 0.23) break; // zu stark geknickt: lieber kein Name
+			const length = wide * size * Math.cos(angle);
+			glyphs.push({ char: letters[i], x: x + length / 2, angle, size });
+			x += length;
+		}
+		if (glyphs.length < letters.length || x > width - 14) continue;
+		const used = glyphs.map((g) => g.size);
+		const score = Math.min(...used) + sum(used) / used.length;
+		if (score > (best?.score ?? 0)) best = { score, glyphs };
+	}
+	if (!best && steep < 1) return swim(c, title, upper, lower, step, width, most, 1.15); // lieber steil als gar nicht
+	return best?.glyphs.map((g) => ({ ...g, y: at(middle, g.x) }));
+}
+
+// ticks = [[Stelle in range, Text]]
+export function drawRiver(c, { layers, colors, ticks = [] }, width, height) {
+	const [dark, main, light] = colors.map(rgb);
+	c.fillStyle = colors[0];
+	c.fillRect(0, 0, width, height);
+	if (!layers?.length) return;
+	const step = 3;
+	const n = Math.ceil(width / step) + 1;
+	const at = (i) => i * step;
+	const length = layers[0].values.length;
+	const foot = ticks.length ? 30 : 0;
+	const place = (i) => (length > 1 ? (i / (length - 1)) * width : 0);
+
+	c.font = `400 13px ${FONT}`;
+	c.textAlign = "left";
+	c.textBaseline = "alphabetic";
+	for (const [i, text] of ticks) {
+		const x = place(i);
+		if (x + c.measureText(text).width + 12 > width) continue;
+		c.fillStyle = css(mix(dark, light, 0.22));
+		c.fillRect(x, 0, 1, height);
+		c.fillStyle = css(mix(dark, light, 0.85));
+		c.fillText(text, x + 7, height - 11);
+	}
+
+	const shown = layers.map((l) => ({ ...l, line: dense(l.values, n) }));
+	const peak = (l) => l.line.indexOf(Math.max(...l.line));
+	shown.sort((a, b) => peak(a) - peak(b));
+	const totals = shown[0].line.map((_, i) => sum(shown.map((l) => l.line[i])));
+	const room = height - foot;
+	// Ruhige Zeiten etwas breiter als im Verhältnis, sonst besteht der Fluss nur aus wenigen Spitzen. Die Anteile der Songs stimmen.
+	const most = Math.max(...totals);
+	const scales = totals.map((v) => (v > 0 ? (room * 0.88 * (v / most) ** 0.6) / v : 0));
+	let edge = totals.map((v, i) => room / 2 - (v * scales[i]) / 2);
+	shown.forEach((l, k) => {
+		const upper = edge;
+		edge = upper.map((y, i) => y + l.line[i] * scales[i]);
+		const color = l.first ? light : mix(dark, main, [0.55, 0.85, 0.42, 0.7][k % 4]);
+		area(c, upper, edge, at);
+		c.fillStyle = css(color);
+		c.fill();
+		c.strokeStyle = colors[0];
+		c.lineWidth = 1.5;
+		c.stroke();
+		l.letters = l.title && swim(c, l.title, upper, edge, step, width, Math.min(76, room * 0.24));
+		l.ink = contrast(color, dark) > contrast(color, [1, 1, 1]) ? colors[0] : "#fff";
+	});
+	c.textAlign = "center";
+	for (const { letters, ink } of shown) for (const g of letters ?? []) {
+		c.save();
+		c.translate(g.x, g.y);
+		c.rotate(g.angle);
+		c.font = `600 ${g.size}px ${FONT}`;
+		c.fillStyle = ink;
+		c.fillText(g.char, 0, g.size * 0.34);
+		c.restore();
+	}
+}
+
+// Der Verlauf als Berg am unteren Rand, innen feine Linien wie Höhenschichten
+function mountain(c, values, width, height, high, color, fill) {
+	if (!values?.some(Boolean)) return;
+	const n = Math.ceil(width / 2) + 1;
+	const line = dense(values, n);
+	const top = Math.max(...line);
+	const at = (i) => i * 2;
+	const curve = (part) => line.map((v) => height - 2 - (v / top) * high * part);
+	area(c, curve(1), line.map(() => height + 4), at);
+	c.globalAlpha = fill;
+	c.fillStyle = color;
+	c.fill();
+	c.strokeStyle = color;
+	for (const part of width < 100 ? [1] : [0.2, 0.4, 0.6, 0.8, 1]) {
+		c.globalAlpha = part === 1 ? 1 : 0.45;
+		c.lineWidth = part < 1 ? 1.2 : width < 100 ? 1.5 : 3;
+		c.beginPath();
+		curve(part).forEach((y, i) => c.lineTo(at(i), y));
+		c.stroke();
+	}
+	c.globalAlpha = 1;
+}
+
+// Ersatz-Cover: klein nur der Verlauf, groß auch Artist und Name
+export function drawSleeve(c, { name, artist, values, colors }, width, height) {
+	c.fillStyle = colors[1];
+	c.fillRect(0, 0, width, height);
+	if (width < 100) return mountain(c, values, width, height, height * 0.72, colors[0], 0.35);
+	mountain(c, values, width, height, height * 0.46, colors[0], 0.16);
+	const edge = width * 0.075;
+	const inner = width - 2 * edge;
+	c.fillStyle = colors[0];
+	c.textAlign = "left";
+	c.textBaseline = "alphabetic";
+	let y = edge;
+	if (artist) {
+		let size = Math.max(14, width * 0.045);
+		c.font = `600 ${size}px ${FONT}`;
+		size *= Math.min(1, inner / c.measureText(artist).width);
+		c.font = `600 ${size}px ${FONT}`;
+		y += size * 0.8;
+		c.fillText(artist, edge, y);
+		y += size * 0.7;
+	}
+	// so groß, dass der Name in drei Zeilen passt
+	let lines;
+	let size = width * 0.19;
+	for (; size > 12; size *= 0.94) {
+		c.font = `600 ${size}px ${FONT}`;
+		lines = [];
+		for (const word of name.split(/\s+(?![-–] )/)) { // ein Strich bleibt am Zeilenende
+			const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
+			if (lines.length && c.measureText(longer).width <= inner) lines[lines.length - 1] = longer;
+			else lines.push(word);
+		}
+		if (lines.length <= 3 && lines.every((l) => c.measureText(l).width <= inner)) break;
+	}
+	lines.slice(0, 4).forEach((l, i) => c.fillText(l, edge, y + size * (0.85 + i * 1.02), inner));
+}
+
+// Durchscheinend über einem echten Cover
+export function drawTrace(c, values, width, height) {
+	if (!values.some(Boolean)) return;
+	const shade = c.createLinearGradient(0, height * 0.5, 0, height);
+	shade.addColorStop(0, "rgb(0 0 0 / 0)");
+	shade.addColorStop(1, "rgb(0 0 0 / 0.45)"); // auch auf weißen Covern bleibt die Linie zu sehen
+	c.fillStyle = shade;
+	c.fillRect(0, height * 0.5, width, height * 0.5);
+	mountain(c, values, width, height, height * 0.36, "#fff", 0.22);
+}
