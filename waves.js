@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=26";
+import { contrast, css, rgb } from "./art.js?v=27";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -57,14 +57,17 @@ export function dense(values, n) {
 }
 
 // Die Spitze der gezeichneten Linie: Punkt darauf und der stärkste Eintrag dort. Ohne klare Spitze nichts.
-export function summit(values, line) {
+// drawn = die Linie im Bild, wenn sie anders skaliert ist als line
+export function summit(values, line, drawn = line) {
 	const top = Math.max(...line);
 	if (values.length < 3 || !(top > 1.5 * (sum(line) / line.length))) return null;
-	const point = line.indexOf(top);
-	const spot = (point / (line.length - 1)) * (values.length - 1);
+	const step = (line.length - 1) / (values.length - 1);
+	const spot = line.indexOf(top) / step;
 	const reach = Math.max(1, values.length * 0.04); // so weit verschiebt das Glätten die Spitze höchstens
 	const close = [...values.keys()].filter((i) => Math.abs(i - spot) <= reach);
-	return { point, index: close.reduce((best, i) => (values[i] > values[best] ? i : best)) };
+	const index = close.reduce((best, i) => (values[i] > values[best] ? i : best));
+	const near = [...drawn.keys()].filter((k) => Math.abs(k / step - index) <= reach);
+	return { index, point: near.reduce((best, k) => (drawn[k] > drawn[best] ? k : best)) };
 }
 
 const mix = (a, b, part) => a.map((v, i) => v + (b[i] - v) * part);
@@ -193,13 +196,13 @@ export function write(c, { layers, dates }) {
 	}
 }
 
-// Der Verlauf als Berg am unteren Rand, innen feine Linien wie Höhenschichten
+// Der Verlauf als Berg am unteren Rand, logarithmisch: sonst drückt ein starker Monat alle anderen flach. Innen feine Linien wie Höhenschichten
 // when(i, width) = Zeit zu values[i], when.size = feste Schriftgröße der Schilder: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
 // ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
 function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
 	const n = Math.ceil(width / 2) + 1;
-	const line = dense(values, n);
+	const line = dense(values.map(Math.log1p), n);
 	const top = Math.max(...line);
 	const at = (i) => i * 2;
 	const curve = (part) => line.map((v) => height - 2 - (v / top) * rise * part);
@@ -234,7 +237,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 		c.fillStyle = letters;
 		c.fillText(text, middle, y + size * 1.19);
 	};
-	const peak = summit(values, line);
+	const peak = summit(values, dense(values, n), line);
 	const last = values.length - 1;
 	if (last) sign(when(0, width), 0, foot, ink);
 	if (last) sign(when(last, width), width, foot, ink);
