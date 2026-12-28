@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=45";
-import { RIM, clash, playInView } from "./clash.js?v=45";
-import { coverPage, dropWaiting, isMissing, retryMissing, searchGenre, sources } from "./covers.js?v=45";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=45";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=45";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=45";
-import { flow } from "./count.js?v=45";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=45";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=45";
-import { recapData, recapDialog } from "./recap.js?v=45";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=45";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=46";
+import { RIM, clash, playInView } from "./clash.js?v=46";
+import { coverPage, dropWaiting, isMissing, retryMissing, searchGenre, sources } from "./covers.js?v=46";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=46";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=46";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=46";
+import { flow } from "./count.js?v=46";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=46";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=46";
+import { recapData, recapDialog } from "./recap.js?v=46";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=46";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=45";
+} from "./stats.js?v=46";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -348,6 +348,18 @@ function askExternal() {
 	document.body.append(box);
 	box.showModal();
 }
+
+// Meldeformular von Tally, geladen erst beim Klick. Mit Strg oder ohne Skript öffnet der Link es in einem eigenen Tab
+document.querySelector(".problem").addEventListener("click", (e) => {
+	if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+	e.preventDefault();
+	const box = h("dialog", { className: "ask", ariaLabel: "Report a problem", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
+		h("div", { className: "ask-head" }, h("h2", { textContent: "Report a problem" }), h("button", { className: "plain", ariaLabel: "Close", textContent: "✕", onclick: () => box.close() })),
+		h("iframe", { src: "https://tally.so/embed/6DRerO?hideTitle=1", title: "Report form", referrerPolicy: "no-referrer" }),
+		h("p", { className: "muted", textContent: "The form is run by Tally (Belgium). Please leave out anything private." })));
+	document.body.append(box);
+	box.showModal();
+});
 
 // Bild, das sich bei jeder neuen Größe selbst zeichnet
 const resized = new ResizeObserver((entries) => entries.forEach(({ target }) => target.draw()));

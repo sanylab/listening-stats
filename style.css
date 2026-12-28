@@ -100,6 +100,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .ask-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .ask h2 { margin: 0; font-size: 26px; }
 .ask .muted { font-size: 14px; }
+.ask iframe { width: 100%; height: min(420px, 60vh); border: 0; border-radius: 8px; background: #fff; }
 .ask .plain { min-width: 44px; min-height: 44px; margin: -8px -12px -8px 0; font-size: 18px; text-decoration: none; }
 .answers { display: flex; flex-wrap: wrap; gap: 10px; }
 .answers button { flex: 1 1 auto; min-height: 44px; }
