@@ -6,9 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=30";
-import { heap, reachOf } from "./sand.js?v=30";
-import { write } from "./waves.js?v=30";
+import { mass } from "./buddies.js?v=31";
+import { heap, reachOf } from "./sand.js?v=31";
+import { write } from "./waves.js?v=31";
+import { cue, tap } from "./sound.js?v=31";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -711,8 +712,11 @@ function begin(shape, wait) {
 	p.start = seconds() + wait;
 	if (p.goals) {
 		arrive(p, wait);
+		if (p.hands) cue("tick", wait + LEAD);
+		else if (p.kind !== "load") cue("dot", wait + 0.3);
 		load(p);
 	}
+	if (p.sand) cue("grain", wait);
 	shape.begun = true;
 }
 // --- Bewegung ------------------------------------------------------------------
@@ -724,6 +728,7 @@ const mouse = { x: -999, y: -999, at: 0 }; // im Bildschirm
 // hit(x, y) in der Seite liefert das Tempo, das ein Punkt dort bekommt, sonst nichts. box = Bereich, in dem das sein kann
 function strike([left, top, right, bottom], hit) {
 	const now = seconds();
+	let struck = false;
 	for (const p of bundles) {
 		if (p.start === undefined || p.sand || p.mass || p.fading || p.x - 400 > right || p.x + p.width + 400 < left || p.y - 400 > bottom || p.y + p.height + 400 < top) continue;
 		const clock = now - p.start;
@@ -742,7 +747,9 @@ function strike([left, top, right, bottom], hit) {
 			[from, to] = [Math.min(from, i), i + 1];
 		}
 		if (to) load(p, from, to);
+		struck ||= to > 0;
 	}
+	if (struck) tap("kick");
 }
 const kick = (ax, ay, bx, by, time) => {
 	const [dx, dy] = [bx - ax, by - ay];
@@ -1090,7 +1097,7 @@ if (on) try {
 		if ((!dx && !dy) || time > 0.12 || path[0] < 0) return;
 		const ground = sandy();
 		if (ground && y + scrollY > ground.y + HIGH - 420) {
-			ground.sand.sweep(path[0] - ground.x, path[1] - ground.y, path[2] - ground.x, path[3] - ground.y, time);
+			if (ground.sand.sweep(path[0] - ground.x, path[1] - ground.y, path[2] - ground.x, path[3] - ground.y, time)) tap("grain");
 			ground.stirred = true;
 		}
 		kick(...path);
@@ -1108,7 +1115,7 @@ if (on) try {
 		});
 		const ground = sandy();
 		if (!ground) return;
-		ground.sand.tap(pressed.x - ground.x, pressed.y - ground.y);
+		if (ground.sand.tap(pressed.x - ground.x, pressed.y - ground.y)) tap("grain");
 		ground.stirred = true;
 	}, { passive: true });
 	addEventListener("keydown", (e) => { if (e.key === "Enter") pressed.at = -9; });

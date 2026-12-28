@@ -204,20 +204,28 @@ export function heap(width, height, weights, count, grain, old) {
 			const speed = Math.min(2600, long / time);
 			if (speed < 25) return;
 			const reach = reachOf(speed);
+			let hit = false;
 			for (let i = 0; i < count; i++) {
 				const part = Math.min(1, Math.max(0, ((x[i] - ax) * dx + (y[i] - ay) * dy) / (long * long)));
 				const far = Math.hypot(x[i] - ax - dx * part, y[i] - ay - dy * part);
 				if (far > reach) continue;
 				toss(i, knock(dx, dy, long, speed, 1 - far / reach));
+				hit = true;
 			}
+			return hit;
 		},
 		// Tippen: ein kleiner Krater
 		tap(px, py) {
+			let hit = false;
 			for (let i = 0; i < count; i++) {
 				const [dx, dy] = [x[i] - px, y[i] - py];
 				const far = Math.hypot(dx, dy) || 1;
-				if (far < 62) toss(i, pop(dx, dy, far));
+				if (far < 62) {
+					toss(i, pop(dx, dy, far));
+					hit = true;
+				}
 			}
+			return hit;
 		},
 	};
 }

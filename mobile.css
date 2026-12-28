@@ -58,6 +58,7 @@ header:focus { outline: none; }
 header .close, header .settings { display: none; }
 header[popover] .close { display: block; order: 0; min-width: 44px; min-height: 44px; margin-right: -12px; font-size: 18px; text-decoration: none; }
 header[popover] .settings { display: block; justify-self: start; min-height: 44px; }
+header[popover] #sound { justify-self: start; min-height: 44px; }
 header[popover] .brand { order: 0; align-self: center; }
 header[popover] > * { order: 3; grid-column: 1 / -1; }
 header[popover] > :is(.brand, .close) { grid-column: auto; }
