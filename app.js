@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=37";
-import { RIM, clash, playInView } from "./clash.js?v=37";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=37";
-import { clearCache, load, overview, playingNow } from "./data.js?v=37";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=37";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=37";
-import { flow } from "./count.js?v=37";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=37";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=37";
-import { recapData, recapDialog } from "./recap.js?v=37";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=37";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=38";
+import { RIM, clash, playInView } from "./clash.js?v=38";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=38";
+import { clearCache, load, overview, playingNow } from "./data.js?v=38";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=38";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=38";
+import { flow } from "./count.js?v=38";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=38";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=38";
+import { recapData, recapDialog } from "./recap.js?v=38";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=38";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=37";
+} from "./stats.js?v=38";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -2094,7 +2094,7 @@ async function show(full = false) {
 	}
 
 	const progress = h("progress", { max: 1, value: 0, ariaLabel: "Loading" });
-	const text = h("p", { ariaLive: "off" }, h("span", { textContent: names.join(" & ") }), h("b", { textContent: "Loading …" }), h("small", { textContent: "\u00a0" }));
+	const text = h("p", { ariaLive: "off" }, h("span", { textContent: names.join(" & ") }), h("b", { textContent: "Loading …" }), h("small", { textContent: "Waiting for the ListenBrainz server …" }));
 	const spoken = h("p", { className: "spoken", role: "status" });
 	// Die Zahl fließt hoch, statt je Stapel zu springen. Balken und Punkte folgen ihr
 	const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2116,6 +2116,7 @@ async function show(full = false) {
 	const previews = h("div", { className: "page" });
 	const shown = new Set();
 	report = (name, n, total, waiting) => {
+		if (!total) return; // noch keine Antwort: es bleibt beim Hinweis, dass wir auf ListenBrainz warten
 		const first = !gauge;
 		if (gauge?.name !== name) {
 			gauge = { name, count: flow(), number: h("b", { textContent: "0" }), rest: h("em"), note: h("small"), at: performance.now(), painted: 0 };
