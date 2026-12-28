@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=29";
-import { RIM, clash, playInView } from "./clash.js?v=29";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=29";
-import { clearCache, load, overview, playingNow } from "./data.js?v=29";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=29";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=29";
-import { flow } from "./count.js?v=29";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=29";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=29";
-import { recapData, recapDialog } from "./recap.js?v=29";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=29";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=30";
+import { RIM, clash, playInView } from "./clash.js?v=30";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=30";
+import { clearCache, load, overview, playingNow } from "./data.js?v=30";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=30";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=30";
+import { flow } from "./count.js?v=30";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=30";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=30";
+import { recapData, recapDialog } from "./recap.js?v=30";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=30";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=29";
+} from "./stats.js?v=30";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -419,6 +419,15 @@ const river = (songs, range = shownRange) => {
 	return found && { layers: found.layers, ticks: axisTicks(found.range) };
 };
 
+// Zeitachse und Werte der Kurve auf einem Cover
+function curveOf(item) {
+	const series = typeof item.series === "function" ? item.series() : item.series;
+	const range = reaching(item.range ?? coverRange, series);
+	return { range, values: valuesOf(series, range) };
+}
+// Kurz wie „May ’25“, bei Tagen „7 Dec“
+const shortName = (b) => (b.length > 7 ? bucketName(b, { day: "numeric", month: "short" }) : `${bucketName(b, { month: "short" })} ’${b.slice(2, 4)}`);
+
 // item: {artist, release, title, cover} für die Suche; dazu wahlweise by (alle Artists des Songs, wenn artist nur einer davon ist), series (Verlauf, auch als Funktion), range (eigene Zeitachse),
 // upright (Artist) und invented (Beispiel: nie danach suchen). label ist der Name auf dem Ersatz-Cover.
 const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
@@ -460,17 +469,10 @@ resized.observe(Object.assign(document.querySelector("header"), { draw: drape })
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
 	box.setAttribute("aria-hidden", "true");
-	const axis = item.range ?? coverRange;
-	let range, values;
-	const trace = () => { // erst beim Zeichnen, die Suche nach dem Song kostet Zeit
-		if (values) return values;
-		const series = typeof item.series === "function" ? item.series() : item.series;
-		return (values = valuesOf(series, (range = reaching(axis, series))));
-	};
+	let curve;
+	const trace = () => (curve ??= curveOf(item)).values; // erst beim Zeichnen, die Suche nach dem Song kostet Zeit
 	const big = extra === "big";
-	// Wann gehört: groß mit Anfang, Spitze und Ende, klein nur der Anfang
-	const when = (i, width) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" })
-		: width < 200 ? bucketName(range[i], { month: "short" }) + ` ’${range[i].slice(2, 4)}` : bucketName(range[i]));
+	const when = (i, width) => (width < 200 || curve.range[i].length > 7 ? shortName(curve.range[i]) : bucketName(curve.range[i]));
 	if (extra === "marked") when.size = 9; // Karten in Overview: Die Schilder treten zurück
 	const sleeve = () => {
 		if (box.firstChild) return;
@@ -1282,15 +1284,22 @@ const moved = ({ isNew, diff }, quiet) => {
 // move = Ergebnis von movement() oder null
 function top(items, describe, move) {
 	const quiet = move && items.slice(0, 10).filter((item) => move(item).isNew).length > Math.min(10, items.length) / 2;
-	const place = (item) => item.count !== undefined && h("span", { className: "pos" }, num(rank(items, item.count)), move && moved(move(item), quiet));
+	const place = (item, start) => item.count !== undefined && h("span", { className: "pos" }, num(rank(items, item.count)), move && moved(move(item), quiet), start);
+	// Wo die Kurve beginnt. Nur ohne Auf- und Absteiger, für beides ist unter der Platznummer kein Platz
+	const since = (image) => {
+		if (move) return null;
+		const { range, values } = curveOf(image);
+		const first = range[values.findIndex(Boolean)];
+		return first && h("small", { className: "since" }, "since", h("br"), shortName(first));
+	};
 	const d = describe(items[0]);
 	const row = (item, i) => {
 		const d = describe(item);
-		return css(dots(h("li", {}, wrap(d.url, "row", place(item), cover(d.image, d.title, i < 9 ? "traced" : "small"), // Verlauf bis Platz 10
+		return css(dots(h("li", {}, wrap(d.url, "row", place(item, item.count !== undefined && since(d.image)), cover(d.image, d.title, i < 9 ? "traced" : "small"), // Verlauf bis Platz 10
 			titled(d.title, d.sub), d.extra ?? amount(item))), item.count && { kind: "row", n: item.count, share: item.count / items[0].count }),
 			item.count ? { "--share": `${(item.count / items[0].count) * 100}%` } : {});
 	};
-	return h("div", { className: move ? "top moves" : "top" },
+	return h("div", { className: move ? "top moves" : "top dated" },
 		wrap(d.url, "first", dots(cover(d.image, d.title, "big"), { kind: "aura", n: items[0].count ?? sum(items[0].counts) }), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
 			d.extra ?? h("span", { className: "plays" }, h("b", { textContent: num(items[0].count) }), ` ${items[0].count === 1 ? "stream" : "streams"}`, items[0].ms !== undefined && ` · ${mins(items[0])}`)),
 		items.length > 1 && list(items.slice(1), row, 9));

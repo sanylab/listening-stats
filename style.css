@@ -208,6 +208,8 @@ a.row:hover strong, a.first:hover strong { text-decoration: underline; }
 .name strong { display: block; }
 .pos { flex: none; width: 1.8em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .moves .row .pos { width: 3.4em; }
+.dated .row .pos { width: 46px; line-height: 1.25; }
+.row .since { font-size: 11.5px; line-height: 1.2; white-space: nowrap; }
 .n { flex: none; min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
 .more { margin-top: 20px; }
 .more small { display: inline; margin-left: 10px; }

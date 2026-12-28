@@ -103,6 +103,8 @@ footer { margin-top: 72px; }
 .row small { line-height: 1.35; }
 .pos { width: 1.6em; }
 .moves .row .pos { width: 2.4em; }
+.dated .row .pos { width: 42px; }
+.row .since { font-size: 11px; line-height: 1.2; }
 .move { font-size: 12px; }
 .move.fresh { padding: 0 4px; }
 .first strong, .first .pos { font-size: 28px; }
