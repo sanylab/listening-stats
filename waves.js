@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=28";
+import { contrast, css, rgb } from "./art.js?v=29";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -203,7 +203,8 @@ export function write(c, { layers, dates }) {
 }
 
 // Der Verlauf als Berg am unteren Rand, als Wurzel: sonst drückt ein starker Monat alle anderen flach. Innen feine Linien wie Höhenschichten
-// when(i, width) = Zeit zu values[i], when.size = feste Schriftgröße der Schilder: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
+// when(i, width) = Zeit zu values[i], when.size = feste Schriftgröße der Schilder: beschriftet Anfang und Ende unten und die Spitze direkt darüber,
+// auf kleinen Covern nur den Anfang, oben links über der Kurve.
 // ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
 function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
@@ -228,7 +229,8 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	}
 	c.globalAlpha = 1;
 	if (!when) return;
-	const size = when.size ?? Math.max(12, width * 0.034);
+	const size = when.size ?? (small ? 9 : Math.max(12, width * 0.034));
+	const margin = small ? 2 : 8;
 	const high = size * 1.7;
 	const foot = height - 8 - high;
 	c.font = `600 ${size}px ${FONT}`;
@@ -237,7 +239,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	// Schild mit der Mitte möglichst bei x, aber ganz im Bild
 	const sign = (text, x, y, [ground, letters]) => {
 		const wide = c.measureText(text).width + size * 1.1;
-		const middle = Math.min(width - wide / 2 - 8, Math.max(wide / 2 + 8, x));
+		const middle = Math.min(width - wide / 2 - margin, Math.max(wide / 2 + margin, x));
 		c.beginPath();
 		c.roundRect(middle - wide / 2, y, wide, high, high / 2);
 		c.fillStyle = ground;
@@ -245,8 +247,9 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 		c.fillStyle = letters;
 		c.fillText(text, middle, y + size * 1.19);
 	};
-	const peak = small ? -1 : summit(values);
 	const last = values.length - 1;
+	if (small) return last && sign(when(0, width), 0, margin, ink);
+	const peak = summit(values);
 	if (last) sign(when(0, width), 0, foot, ink);
 	if (last) sign(when(last, width), width, foot, ink);
 	if (peak < 0) return;
@@ -266,7 +269,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 export function drawSleeve(c, { name, artist, values, colors, when }, width, height) {
 	c.fillStyle = colors[1];
 	c.fillRect(0, 0, width, height);
-	if (width < 100) return mountain(c, values, width, height, height * 0.72, colors[0], 0.35);
+	if (width < 100) return mountain(c, values, width, height, height * (when ? 0.6 : 0.72), colors[0], 0.35, when, [colors[0], colors[2]]);
 	const edge = width * 0.075;
 	const inner = width - 2 * edge;
 	c.fillStyle = colors[0];
@@ -302,7 +305,7 @@ export function drawSleeve(c, { name, artist, values, colors, when }, width, hei
 	mountain(c, values, width, height, Math.min(height * 0.46, Math.max(height * 0.14, free)), colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 }
 
-// Als Linie über dem Bild im Kopf der Artist-Seite, die ganze Breite
+// Als Linie über dem Bild im Kopf von Song-, Album- und Artist-Seite, die ganze Breite
 export const drawRidge = (c, values, width, height, when) => mountain(c, values, width, height, height * 0.62, "#fff", 0, when, ["rgb(0 0 0 / 0.72)", "#fff", "#111"]);
 
 // Durchscheinend über einem echten Cover

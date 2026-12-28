@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=28";
-import { RIM, clash, playInView } from "./clash.js?v=28";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=28";
-import { clearCache, load, overview, playingNow } from "./data.js?v=28";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=28";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=28";
-import { flow } from "./count.js?v=28";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=28";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=28";
-import { recapData, recapDialog } from "./recap.js?v=28";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=28";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=29";
+import { RIM, clash, playInView } from "./clash.js?v=29";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=29";
+import { clearCache, load, overview, playingNow } from "./data.js?v=29";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=29";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=29";
+import { flow } from "./count.js?v=29";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=29";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=29";
+import { recapData, recapDialog } from "./recap.js?v=29";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=29";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=28";
+} from "./stats.js?v=29";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -468,9 +468,9 @@ function cover(item, label, extra = "small") {
 		return (values = valuesOf(series, (range = reaching(axis, series))));
 	};
 	const big = extra === "big";
-	// Wann am meisten gehört: nur auf dem großen Cover, die kleinen versteht man dann mit
-	const when = big || extra === "marked" ? (i, width) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" })
-		: width < 200 ? bucketName(range[i], { month: "short" }) + ` ’${range[i].slice(2, 4)}` : bucketName(range[i])) : undefined;
+	// Wann gehört: groß mit Anfang, Spitze und Ende, klein nur der Anfang
+	const when = (i, width) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" })
+		: width < 200 ? bucketName(range[i], { month: "short" }) + ` ’${range[i].slice(2, 4)}` : bucketName(range[i]));
 	if (extra === "marked") when.size = 9; // Karten in Overview: Die Schilder treten zurück
 	const sleeve = () => {
 		if (box.firstChild) return;
@@ -1591,6 +1591,14 @@ async function preview(name, total, alive, grow) {
 	];
 }
 
+// Hörverlauf über dem Cover im Kopf von Song-, Album- und Artist-Seite, mehrere Personen zusammengezählt
+function headTrace(entries) {
+	const heard = merged(entries.map((entry) => entry?.series));
+	const range = reaching(coverRange, heard);
+	const when = Object.assign((i) => bucketName(range[i], range[i].length > 7 ? { day: "numeric", month: "short" } : undefined), { size: innerWidth > 1200 ? 16 : 13 });
+	return { values: valuesOf(heard, range), when };
+}
+
 // --- Song-Seite --------------------------------------------------------------
 
 function songPage(people, song, names, v) {
@@ -1603,7 +1611,7 @@ function songPage(people, song, names, v) {
 	const look = river(hits.flatMap((hit, i) => (hit ? [{ title: people.length > 1 ? names[i] : title, series: hit.series }] : [])));
 
 	return [
-		hero(band(photo(image), { ...look, colors: colorsOf(image, title) }, true), [headline(title),
+		hero(band(photo(image), { ...look, trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title),
 			h("p", { className: "by" }, artistLinks(names, artist),
 				image.release && h("span", { className: "muted" }, " · ", navLink(href(names, { album: image.release, artist }), {}, image.release)))]),
 		bar(people, v.zeit, [], true),
@@ -1660,7 +1668,7 @@ function albumPage(people, target, names, v) {
 	const image = albumItem(owner, known ?? { artist, title, cover: "" });
 
 	return [
-		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.release === image.release && [...s.artists].some((a) => splitArtists(artist).includes(a)))), colors: colorsOf(image, title) }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
+		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.release === image.release && [...s.artists].some((a) => splitArtists(artist).includes(a)))), trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, hits),
 		people.map((p, i) => {
@@ -1694,12 +1702,9 @@ function artistPage(people, target, names, v) {
 	const name = entries[owner]?.name ?? target.artist;
 
 	const image = owner < 0 ? { artist: name, release: "", title: "", cover: "", upright: true } : artistItem(people[owner], entries[owner]);
-	const heard = merged(entries.map((entry) => entry?.series));
-	const range = reaching(coverRange, heard);
-	const when = Object.assign((i) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" }) : bucketName(range[i])), { size: innerWidth > 1200 ? 16 : 13 });
 
 	return [
-		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.artists.has(key))), trace: { values: valuesOf(heard, range), when }, colors: colorsOf(image, name) }, true), [headline(name, "Artist")]),
+		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.artists.has(key))), trace: headTrace(entries), colors: colorsOf(image, name) }, true), [headline(name, "Artist")]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, entries),
 		people.map((p, i) => {
