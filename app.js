@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=27";
-import { RIM, clash, playInView } from "./clash.js?v=27";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=27";
-import { clearCache, load, overview, playingNow } from "./data.js?v=27";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=27";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=27";
-import { flow } from "./count.js?v=27";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=27";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=27";
-import { recapData, recapDialog } from "./recap.js?v=27";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=27";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=28";
+import { RIM, clash, playInView } from "./clash.js?v=28";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=28";
+import { clearCache, load, overview, playingNow } from "./data.js?v=28";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=28";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=28";
+import { flow } from "./count.js?v=28";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=28";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=28";
+import { recapData, recapDialog } from "./recap.js?v=28";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=28";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=27";
+} from "./stats.js?v=28";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -402,10 +402,11 @@ const wholeSpan = (name) => {
 	const range = oldest(name) ? buckets(oldest(name), Date.now() / 1000, month) : [];
 	return range.slice(steadyFrom(valuesOf(allTime(name).series, range)));
 };
-// Lief etwas überwiegend vor dem Beginn der Zeitachse, beginnt sie mit ihm: sonst bliebe seine Kurve leer
+// Zeitachse für einen Song, ein Album oder einen Artist: ab dem ersten Hören, aber mindestens 6 Schritte, damit eine Kurve zu sehen ist.
+// Lief er überwiegend vor dem Beginn von range, geht sie weiter zurück
 function reaching(range, series = {}) {
 	const early = Object.keys(series).filter((b) => b.slice(0, 7) < range[0]?.slice(0, 7)).sort();
-	if (sum(early.map((b) => series[b])) <= sum(valuesOf(series, range))) return range;
+	if (sum(early.map((b) => series[b])) <= sum(valuesOf(series, range))) return range.slice(Math.max(0, Math.min(valuesOf(series, range).findIndex(Boolean), range.length - 6)));
 	return buckets(new Date(`${early[0].slice(0, 7)}-01T12:00`) / 1000, new Date(`${range.at(-1).slice(0, 7)}-01T12:00`) / 1000, month);
 }
 const merged = (list) => {
@@ -581,13 +582,14 @@ const neutral = () => {
 };
 
 // Bild über die ganze Breite: sofort der Fluss, das Cover ersetzt ihn, sobald es da ist.
-// picture = photo() oder firstPhoto(), look = {colors, layers, ticks} für drawRiver(), tint = die Seite nimmt die Farben an (oder eine Funktion, die sie samt Bild bekommt), place siehe coverBox()
+// picture = photo() oder firstPhoto(), look = {colors, layers, ticks} für drawRiver(), trace = {values, when} für die Linie über dem Cover, tint = die Seite nimmt die Farben an (oder eine Funktion, die sie samt Bild bekommt), place siehe coverBox()
 function band(picture, look, tint, place) {
 	let found;
 	const el = canvas("band", (c, width, height) => {
 		const melted = heads.some((head) => head.el === el);
 		if (melted) drape();
 		if (found) drawCover(c, found, width, height, place, melted);
+		if (found && look.trace) drawRidge(c, look.trace.values, width, height, look.trace.when);
 		const drawn = found ? look.layers?.length && { photo: found.colors.pixels, layers: look.layers, height, ...coverBox(width, height, place) } : drawRiver(c, look, width, height);
 		el.shape = drawn;
 		touch(el);
@@ -1692,9 +1694,12 @@ function artistPage(people, target, names, v) {
 	const name = entries[owner]?.name ?? target.artist;
 
 	const image = owner < 0 ? { artist: name, release: "", title: "", cover: "", upright: true } : artistItem(people[owner], entries[owner]);
+	const heard = merged(entries.map((entry) => entry?.series));
+	const range = reaching(coverRange, heard);
+	const when = Object.assign((i) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" }) : bucketName(range[i])), { size: innerWidth > 1200 ? 16 : 13 });
 
 	return [
-		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.artists.has(key))), colors: colorsOf(image, name) }, true), [headline(name, "Artist")]),
+		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.artists.has(key))), trace: { values: valuesOf(heard, range), when }, colors: colorsOf(image, name) }, true), [headline(name, "Artist")]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, entries),
 		people.map((p, i) => {

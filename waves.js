@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=27";
+import { contrast, css, rgb } from "./art.js?v=28";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -56,18 +56,24 @@ export function dense(values, n) {
 	return line;
 }
 
-// Die Spitze der gezeichneten Linie: Punkt darauf und der stärkste Eintrag dort. Ohne klare Spitze nichts.
-// drawn = die Linie im Bild, wenn sie anders skaliert ist als line
-export function summit(values, line, drawn = line) {
-	const top = Math.max(...line);
-	if (values.length < 3 || !(top > 1.5 * (sum(line) / line.length))) return null;
-	const step = (line.length - 1) / (values.length - 1);
-	const spot = line.indexOf(top) / step;
-	const reach = Math.max(1, values.length * 0.04); // so weit verschiebt das Glätten die Spitze höchstens
-	const close = [...values.keys()].filter((i) => Math.abs(i - spot) <= reach);
-	const index = close.reduce((best, i) => (values[i] > values[best] ? i : best));
-	const near = [...drawn.keys()].filter((k) => Math.abs(k / step - index) <= reach);
-	return { index, point: near.reduce((best, k) => (drawn[k] > drawn[best] ? k : best)) };
+// Weich genau durch jeden Wert, dazwischen nie höher oder tiefer als die Nachbarn: So ist der stärkste Eintrag auch der höchste Punkt.
+// per = Punkte je Schritt; der Wert i liegt bei i * per
+export function through(values, per) {
+	const gaps = values.slice(1).map((v, i) => v - values[i]);
+	const slope = values.map((_, i) => {
+		const [a, b] = [gaps[i - 1] ?? 0, gaps[i] ?? 0];
+		return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+	});
+	return [...gaps.flatMap((gap, i) => Array.from({ length: per }, (_, k) => {
+		const t = k / per;
+		return values[i] + gap * t * t * (3 - 2 * t) + slope[i] * t * (1 - t) ** 2 - slope[i + 1] * t * t * (1 - t);
+	})), values.at(-1)];
+}
+
+// Stelle des stärksten Eintrags, -1 ohne klare Spitze
+export function summit(values) {
+	const top = Math.max(...values);
+	return values.length > 2 && top > 1.5 * (sum(values) / values.length) ? values.indexOf(top) : -1;
 }
 
 const mix = (a, b, part) => a.map((v, i) => v + (b[i] - v) * part);
@@ -196,15 +202,17 @@ export function write(c, { layers, dates }) {
 	}
 }
 
-// Der Verlauf als Berg am unteren Rand, logarithmisch: sonst drückt ein starker Monat alle anderen flach. Innen feine Linien wie Höhenschichten
+// Der Verlauf als Berg am unteren Rand, als Wurzel: sonst drückt ein starker Monat alle anderen flach. Innen feine Linien wie Höhenschichten
 // when(i, width) = Zeit zu values[i], when.size = feste Schriftgröße der Schilder: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
 // ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
 function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
-	const n = Math.ceil(width / 2) + 1;
-	const line = dense(values.map(Math.log1p), n);
+	const roots = values.map(Math.sqrt);
+	const small = width < 100 || values.length < 2; // klein: nur die Form, geglättet
+	const per = Math.max(1, Math.ceil(width / 2 / (values.length - 1)));
+	const line = small ? dense(roots, Math.ceil(width / 2) + 1) : through(roots, per);
 	const top = Math.max(...line);
-	const at = (i) => i * 2;
+	const at = (i) => (i / (line.length - 1)) * width;
 	const curve = (part) => line.map((v) => height - 2 - (v / top) * rise * part);
 	area(c, curve(1), line.map(() => height + 4), at);
 	c.globalAlpha = fill;
@@ -213,7 +221,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	c.strokeStyle = color;
 	for (const part of width < 100 ? [1] : [0.2, 0.4, 0.6, 0.8, 1]) {
 		c.globalAlpha = part === 1 ? 1 : 0.45;
-		c.lineWidth = part < 1 ? 1.2 : width < 100 ? 1.5 : 3;
+		c.lineWidth = part < 1 ? 1.2 : width < 100 ? 1.5 : width < 200 ? 2 : 3;
 		c.beginPath();
 		curve(part).forEach((y, i) => c.lineTo(at(i), y));
 		c.stroke();
@@ -237,12 +245,12 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 		c.fillStyle = letters;
 		c.fillText(text, middle, y + size * 1.19);
 	};
-	const peak = summit(values, dense(values, n), line);
+	const peak = small ? -1 : summit(values);
 	const last = values.length - 1;
 	if (last) sign(when(0, width), 0, foot, ink);
 	if (last) sign(when(last, width), width, foot, ink);
-	if (!peak) return;
-	const [x, y] = [Math.min(width - 9, Math.max(9, at(peak.point))), curve(1)[peak.point]];
+	if (peak < 0) return;
+	const [x, y] = [Math.min(width - 9, Math.max(9, at(peak * per))), curve(1)[peak * per]];
 	const radius = when.size ? 3.5 : Math.max(5, width * 0.014);
 	c.beginPath();
 	c.arc(x, y, radius, 0, 7);
@@ -251,7 +259,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	c.lineWidth = 2;
 	c.strokeStyle = ink[0];
 	c.stroke();
-	sign(when(peak.index, width), x, y - radius - 5 - high, [ink[1], ink[2]]);
+	sign(when(peak, width), x, y - radius - 5 - high, [ink[1], ink[2]]);
 }
 
 // Ersatz-Cover: klein nur der Verlauf, groß auch Artist und Name
@@ -293,6 +301,9 @@ export function drawSleeve(c, { name, artist, values, colors, when }, width, hei
 	const free = height - y - size * (0.85 + (Math.min(4, lines.length) - 1) * 1.02 + 0.25) - Math.max(width * 0.1 + 14, when ? 29 : 0);
 	mountain(c, values, width, height, Math.min(height * 0.46, Math.max(height * 0.14, free)), colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 }
+
+// Als Linie über dem Bild im Kopf der Artist-Seite, die ganze Breite
+export const drawRidge = (c, values, width, height, when) => mountain(c, values, width, height, height * 0.62, "#fff", 0, when, ["rgb(0 0 0 / 0.72)", "#fff", "#111"]);
 
 // Durchscheinend über einem echten Cover
 export function drawTrace(c, values, width, height, when) {

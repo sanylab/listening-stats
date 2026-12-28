@@ -1,8 +1,8 @@
 // Monats- und Jahresrückblick als Bild zum Speichern und Teilen.
-import { palette, theme, tileColors } from "./art.js?v=27";
-import { drawCover } from "./ground.js?v=27";
-import { drawRiver } from "./waves.js?v=27";
-import { streaks } from "./insights.js?v=27";
+import { palette, theme, tileColors } from "./art.js?v=28";
+import { drawCover } from "./ground.js?v=28";
+import { drawRiver } from "./waves.js?v=28";
+import { streaks } from "./insights.js?v=28";
 
 const ADDRESS = "sanylab.github.io/listening-stats";
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
