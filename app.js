@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=44";
-import { RIM, clash, playInView } from "./clash.js?v=44";
-import { dropWaiting, isMissing, searchGenre, sources } from "./covers.js?v=44";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=44";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=44";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=44";
-import { flow } from "./count.js?v=44";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=44";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=44";
-import { recapData, recapDialog } from "./recap.js?v=44";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=44";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=45";
+import { RIM, clash, playInView } from "./clash.js?v=45";
+import { coverPage, dropWaiting, isMissing, retryMissing, searchGenre, sources } from "./covers.js?v=45";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=45";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=45";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=45";
+import { flow } from "./count.js?v=45";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=45";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=45";
+import { recapData, recapDialog } from "./recap.js?v=45";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=45";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=44";
+} from "./stats.js?v=45";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -472,28 +472,39 @@ resized.observe(Object.assign(document.querySelector("header"), { draw: drape })
 const storeLink = (store, name, badge) => h("a", { className: "store", href: store, target: "_blank", rel: "noopener noreferrer", ariaLabel: `Listen on Apple Music: ${name}` },
 	badge ? h("img", { src: "apple-music.svg", alt: "", height: 32, width: 110 }) : "Listen on Apple Music");
 
-// Hinweis, sobald die Suche für ein gezeigtes Cover nichts gefunden hat. Cover kommen aus MusicBrainz, dort kann jeder
-// eins eintragen: hier ist dafür nichts zu verwalten.
-const HOW_TO = "https://musicbrainz.org/doc/How_to_Add_Cover_Art";
-const outside = (href, textContent) => h("a", { href, textContent, target: "_blank", rel: "noopener noreferrer" });
-async function noticeMissing(item) {
-	if (stored("hinweis") || !(await isMissing(item))) return;
-	const main = document.getElementById("main");
-	if (main.querySelector(".notice")) return;
-	const box = h("p", { className: "notice" }, h("span", {}, "Missing covers? ", outside(HOW_TO, "Add them on MusicBrainz"), "."),
+// Fehlt ein Cover, kann es jeder bei MusicBrainz eintragen, von dort kommen die Cover. Hier ist dafür nichts zu verwalten.
+// Das Album wird erst beim Klick gesucht. Das Fenster öffnet sich sofort, sonst hält es der Browser für unerwünschte Werbung
+async function addCover(item) {
+	const page = open("", "_blank");
+	if (page) {
+		page.opener = null;
+		page.document.body.textContent = "Looking for the album on MusicBrainz …";
+	}
+	const url = await coverPage(item);
+	if (page) page.location.replace(url);
+	else location.assign(url);
+}
+// Kleine Karte am Rand, bis man sie einmal wegklickt
+function noticeMissing() {
+	if (stored("hinweis") || main.querySelector(".notice")) return;
+	const box = h("p", { className: "notice", role: "status" }, h("span", {}, "Missing covers? Click ", h("b", { textContent: "!" }), " on a cover to add it on MusicBrainz."),
 		h("button", { className: "plain", ariaLabel: "Dismiss", textContent: "✕", onclick: () => {
 			remember("hinweis", "1");
 			box.remove();
 		} }));
-	main.prepend(box);
+	main.append(box);
 }
-// Auf der Seite eines Songs oder Albums ohne Cover noch einmal, mit der Suche danach
+// Das Ausrufezeichen liegt im Link der Zeile, darum kein eigener Knopf. Mit der Tastatur geht es über die Seite des Songs (offerCover)
+const lack = (item) => h("span", { className: "lack", textContent: "!", title: "No cover yet. Add it on MusicBrainz", onclick: (e) => {
+	e.preventDefault();
+	e.stopPropagation();
+	addCover(item);
+} });
 async function offerCover(item, head) {
 	if (!external) return;
 	for await (const _ of sources(item)) return;
 	if (!(await isMissing(item))) return;
-	const query = new URLSearchParams({ type: "release", method: "indexed", query: `${item.release || item.title} ${item.artist}` });
-	head.querySelector(".lead > div").append(h("p", { className: "report" }, "No cover yet. ", outside(`https://musicbrainz.org/search?${query}`, "Add it on MusicBrainz")));
+	head.querySelector(".lead > div").append(h("p", { className: "report" }, "No cover yet. ", h("button", { className: "plain", textContent: "Add it on MusicBrainz", onclick: () => addCover(item) })));
 }
 
 // Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
@@ -527,14 +538,16 @@ function cover(item, label, extra = "small") {
 		for await (const { small, large, store } of sources(item)) {
 			if (!external) break; // inzwischen abgeschaltet
 			if (big) sharp(large);
-			if (!(await image(small))) continue;
+			if (!(await image(await small))) continue;
 			// nicht in den Link der Zeile hinein, sondern darunter
 			const host = box.closest("a");
 			if (store && host) host.after(storeLink(store, label));
 			return;
 		}
 		sleeve();
-		noticeMissing(item);
+		if (!box.isConnected || item.upright || !(await isMissing(item))) return;
+		box.append(lack(item));
+		noticeMissing();
 	});
 	if (external && !item.invented) {
 		ahead.add(box);
@@ -561,7 +574,7 @@ async function openPhoto(url) {
 }
 async function firstOpen(urls) {
 	for (const url of urls) try {
-		return await openPhoto(url);
+		return await openPhoto(await url);
 	} catch {}
 	return null;
 }
@@ -2228,6 +2241,7 @@ async function show(full = false) {
 	document.querySelector(".brand").href = href(names); // zur Übersicht, die Personen bleiben ausgewählt
 	tip.hidden = true;
 	dropWaiting();
+	if (full) retryMissing();
 	ahead.clear();
 	document.getElementById("reload").hidden = !names.length;
 	document.getElementById("covers").textContent = external ? "Turn off covers and genres" : "Load covers and genres";

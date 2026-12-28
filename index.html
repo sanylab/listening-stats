@@ -3,16 +3,16 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src 'self' data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com; require-trusted-types-for 'script'; trusted-types 'none'">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src 'self' data: blob: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com https://musicbrainz.org https://archive.org https://*.archive.org; require-trusted-types-for 'script'; trusted-types 'none'">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex">
 	<title>Listening stats</title>
 	<link rel="icon" href="data:,">
 	<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
-	<link rel="stylesheet" href="style.css?v=44">
-	<link rel="stylesheet" href="mobile.css?v=44" media="(max-width: 700px), (max-height: 500px) and (pointer: coarse), (max-width: 900px) and (max-height: 500px)">
-	<script type="module" src="app.js?v=44"></script>
-	<script type="module" src="wheel.js?v=44"></script>
+	<link rel="stylesheet" href="style.css?v=45">
+	<link rel="stylesheet" href="mobile.css?v=45" media="(max-width: 700px), (max-height: 500px) and (pointer: coarse), (max-width: 900px) and (max-height: 500px)">
+	<script type="module" src="app.js?v=45"></script>
+	<script type="module" src="wheel.js?v=45"></script>
 </head>
 <body>
 	<header>
@@ -42,7 +42,7 @@
 				<li><b>What you see</b> is public on ListenBrainz: anyone who knows a username can look up what was played and when, and what is playing right now. Listening times can reveal daily routine and sleep, so only open or share names of people who are fine with that.</li>
 				<li><b>Why and on what basis:</b> to show the statistics you ask for. Hosting and loading from ListenBrainz rest on legitimate interest (Art. 6(1)(f) GDPR), covers and genres on your consent (Art. 6(1)(a)), which you can withdraw at any time with the button below. What is saved in your browser is needed for functions you use (Section 25(2) no. 2 TDDDG).</li>
 				<li><b>ListenBrainz</b> (MetaBrainz Foundation, USA) receives the usernames you open.</li>
-				<li><b>Covers and genres</b> load only if you say yes when this site asks. Then the Internet Archive (Cover Art Archive) and Apple (iTunes), both in the USA, deliver them. Apple also receives artist, album and track names to find them, but no usernames.</li>
+				<li><b>Covers and genres</b> load only if you say yes when this site asks. Then the Internet Archive (Cover Art Archive) and Apple (iTunes), both in the USA, deliver them. Apple also receives artist, album and track names to find them, but no usernames. If you choose to add a missing cover, MusicBrainz (MetaBrainz Foundation, USA) opens and receives the artist and album or track name.</li>
 				<li><b>GitHub Pages</b> (GitHub, Inc., USA / GitHub B.V., Netherlands) hosts this site and logs visitors' IP addresses for security. GitHub is certified under the EU-US Data Privacy Framework. Usernames and tracks in the address stay in your browser. Only links in the old form <code>?u=…</code> send them there, once, when you open the link.</li>
 				<li>As with any website, every service your browser contacts sees your IP address. Data sent to the USA may be accessible to US authorities.</li>
 				<li><b>Saved in this browser only:</b> loaded streams, covers, your favorites, tracks you chose not to count and settings (such as sound on or off), so the next visit is faster. It stays until you delete it here; your browser history keeps the names too. The services above have their own retention periods.</li>

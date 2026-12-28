@@ -237,7 +237,9 @@ dt { color: var(--muted); }
 .rows .store { display: block; width: fit-content; margin: -8px 0 0 auto; }
 .stores { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
 .problem { color: var(--muted); font-size: 14px; }
-.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--edge) 12px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.notice { position: fixed; z-index: 1; right: 16px; bottom: calc(var(--foot, 0px) + 16px); display: flex; align-items: center; gap: 8px; max-width: 270px; margin: 0; padding: 8px 4px 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-size: 14px; line-height: 1.35; }
+.notice button { min-width: 36px; min-height: 36px; text-decoration: none; }
+.cover > .lack { position: absolute; z-index: 1; top: 0; right: 0; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 0 0 0 8px; background: var(--ink); color: var(--page); font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; }
 .report { margin-top: 12px; color: var(--muted); }
 .stores .store { padding: 4px 0; color: var(--ink); }
 #artists .top { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }

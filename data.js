@@ -210,6 +210,7 @@ async function dropPart(key) {
 }
 export const clearCache = async () => {
 	try {
+		await globalThis.caches?.delete("covers");
 		for (const name of ["users", "covers"]) await request((await store(name, "readwrite")).clear());
 	} catch (err) {
 		console.warn("Cache not cleared:", err);
