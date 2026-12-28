@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=22";
+import { contrast, css, rgb } from "./art.js?v=23";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -186,7 +186,7 @@ export function write(c, { layers, dates }) {
 }
 
 // Der Verlauf als Berg am unteren Rand, innen feine Linien wie Höhenschichten
-// when(i) = Zeit zu values[i]: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
+// when(i, width) = Zeit zu values[i], when.size = feste Schriftgröße der Schilder: beschriftet Anfang und Ende unten und die Spitze direkt darüber.
 // ink = [Schild, Schrift darauf, Schrift auf dem hellen Schild der Spitze]
 function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	if (!values?.some(Boolean)) return;
@@ -209,7 +209,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	}
 	c.globalAlpha = 1;
 	if (!when) return;
-	const size = Math.max(12, width * 0.034);
+	const size = when.size ?? Math.max(12, width * 0.034);
 	const high = size * 1.7;
 	const foot = height - 8 - high;
 	c.font = `600 ${size}px ${FONT}`;
@@ -228,11 +228,11 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	};
 	const peak = summit(values, line);
 	const last = values.length - 1;
-	if (last) sign(when(0), 0, foot, ink);
-	if (last) sign(when(last), width, foot, ink);
+	if (last) sign(when(0, width), 0, foot, ink);
+	if (last) sign(when(last, width), width, foot, ink);
 	if (!peak) return;
 	const [x, y] = [Math.min(width - 9, Math.max(9, at(peak.point))), curve(1)[peak.point]];
-	const radius = Math.max(5, width * 0.014);
+	const radius = when.size ? 3.5 : Math.max(5, width * 0.014);
 	c.beginPath();
 	c.arc(x, y, radius, 0, 7);
 	c.fillStyle = ink[1];
@@ -240,7 +240,7 @@ function mountain(c, values, width, height, rise, color, fill, when, ink) {
 	c.lineWidth = 2;
 	c.strokeStyle = ink[0];
 	c.stroke();
-	sign(when(peak.index), x, y - radius - 5 - high, [ink[1], ink[2]]);
+	sign(when(peak.index, width), x, y - radius - 5 - high, [ink[1], ink[2]]);
 }
 
 // Ersatz-Cover: klein nur der Verlauf, groß auch Artist und Name
@@ -274,11 +274,12 @@ export function drawSleeve(c, { name, artist, values, colors, when }, width, hei
 			if (lines.length && c.measureText(longer).width <= inner) lines[lines.length - 1] = longer;
 			else lines.push(word);
 		}
-		if (lines.length <= 3 && lines.every((l) => c.measureText(l).width <= inner)) break;
+		const tight = when && width < 200 && lines.length * size > height * 0.4; // kleines Feld: die Schilder brauchen unten Platz
+		if (lines.length <= 3 && !tight && lines.every((l) => c.measureText(l).width <= inner)) break;
 	}
 	lines.slice(0, 4).forEach((l, i) => c.fillText(l, edge, y + size * (0.85 + i * 1.02), inner));
 	// Der Berg bleibt so niedrig, dass das Schild auf der Spitze unter dem Namen Platz hat
-	const free = height - y - size * (0.85 + (Math.min(4, lines.length) - 1) * 1.02 + 0.25) - width * 0.1 - 14;
+	const free = height - y - size * (0.85 + (Math.min(4, lines.length) - 1) * 1.02 + 0.25) - Math.max(width * 0.1 + 14, when ? 29 : 0);
 	mountain(c, values, width, height, Math.min(height * 0.46, Math.max(height * 0.14, free)), colors[0], 0.16, when, [colors[0], colors[2], colors[0]]);
 }
 

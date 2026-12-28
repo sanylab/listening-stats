@@ -249,12 +249,16 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table td { padding: 2px 24px 2px 0; white-space: nowrap; }
 .table td + td { text-align: right; }
 
-/* Kalender: --x und --y setzt app.js, am Handy steht die zweite Hälfte unter der ersten */
-.calendar { display: grid; grid-template-columns: 34px repeat(var(--weeks), minmax(0, 20px)); grid-template-rows: 20px; gap: 3px; font-size: 12px; line-height: 1; color: var(--muted); }
-.calendar > * { grid-column: calc(var(--x) + 1); grid-row: var(--y); }
-.calendar span { align-self: end; width: 0; padding-bottom: 4px; white-space: nowrap; }
-.calendar .weekday { align-self: center; padding: 0; }
-.calendar .weekday.late { display: none; }
+/* Kalender: ein Jahr als zwölf Monatsblätter, das Jahr wechselt mit den Pfeilen */
+.year { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+.year b { min-width: 3.2em; text-align: center; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.year button { min-width: 44px; min-height: 44px; padding: 0; }
+.year button:disabled { opacity: 0.3; cursor: default; }
+.calendar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 32px 36px; color: var(--muted); }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; align-content: start; }
+.month p { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-size: 17px; line-height: 1.2; color: var(--ink); }
+.month small { font-size: 13px; font-variant-numeric: tabular-nums; }
+.month .ahead { opacity: 0.35; }
 .calendar i, .legend i { aspect-ratio: 1; border-radius: 2px; background: var(--card); }
 .calendar i:hover { outline: 2px solid var(--ink); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 14px; font-size: 14px; color: var(--muted); }
@@ -506,9 +510,6 @@ footer button { margin-right: 24px; }
 	.plot { height: 200px; }
 	.area { padding-left: 40px; }
 	.axis { margin-left: 40px; font-size: 12px; }
-	.calendar { grid-template-columns: 30px repeat(var(--half), minmax(0, 20px)); grid-template-rows: 20px repeat(7, auto) 26px; gap: 2px; }
-	.calendar .late { grid-column: calc(var(--x) - var(--half) + 1); grid-row: calc(var(--y) + 8); }
-	.calendar .weekday.late { display: block; }
 	.match b { font-size: 44px; }
 	.wide th, .wide td { font-size: 16px; }
 	.example .band { height: 170px; }

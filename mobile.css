@@ -1,0 +1,232 @@
+/* Nur Handys: index.html lädt diese Datei mit derselben Bedingung wie phone in mobile.js. Hoch- und Querformat, siehe ganz unten */
+:root {
+	--edge: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));
+	--top: 52px;
+	--foot: calc(60px + env(safe-area-inset-bottom));
+	--head: 250px; /* Höhe des Bilds, wie hiddenBand() in mobile.js */
+}
+html { scroll-padding-top: calc(var(--top) + 60px); }
+.tabbed body { padding-bottom: var(--foot); }
+#edge { position: absolute; top: 0; width: 1px; height: 6px; }
+/* In den anderen Tabs ist das Cover nicht zu sehen, sein Licht schon: die Seite rückt unter dem Bild hoch */
+.glow.melted { background-position-y: calc(-1 * var(--lift)); }
+.glow.melted body::before { background-position-y: calc(-1 * var(--lift)); }
+:root { --lift: 290px; }
+
+/* Obere Leiste: wer, Suche, Zeitraum, darunter die Unterkategorien */
+#bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 var(--edge); }
+#bar.stuck { background: var(--ground, var(--page)); box-shadow: 0 1px var(--line); }
+.melted #bar.stuck { background: var(--floor) 0 0 / 100% 768px; }
+.whom { display: flex; flex: 1 1 80px; align-items: center; min-width: 0; min-height: var(--top); }
+.sheet { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; }
+.whom .sheet { justify-content: flex-start; min-width: 0; }
+.whom .sheet > span:not(.who) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .dial { display: block; margin-right: 8px; }
+.whom .who:not(:only-of-type) .dial { margin-right: 2px; }
+.whom .sheet > span:not(.who):not(:empty) { margin-left: 4px; }
+.back + .sheet .down { display: none; }
+.icon { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon.down { width: 18px; height: 18px; margin-left: 2px; color: var(--muted); }
+#bar .back { margin: 0 4px 0 -12px; }
+#bar select { max-width: 38vw; min-height: 40px; padding: 4px 6px 4px 12px; border-color: var(--line); border-radius: 20px; text-overflow: ellipsis; background: color-mix(in srgb, var(--page) 70%, transparent); }
+#bar option { background: var(--card); }
+.views { display: flex; flex: 1 0 100%; margin-inline: -6px; }
+.views:empty { display: none; }
+.views a { flex: 1 1 auto; display: grid; place-items: center; min-height: 46px; padding: 0 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.views a[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px var(--accent); }
+.views a:focus-visible, #tabs a:focus-visible { outline-offset: -4px; }
+
+/* Suchfeld im Tab Search */
+#bar #search { order: 0; flex: 1 0 100%; margin: 6px 0 2px; }
+#bar:not(.seeking) #search { display: none; }
+#bar #search input { min-height: 48px; padding-inline: 18px; border: 0; border-radius: 24px; background: color-mix(in srgb, var(--ink) 13%, transparent); font-size: 17px; }
+#bar #results { max-height: calc(100dvh - 210px); overflow: auto; padding: 6px 14px; border-radius: 16px; }
+
+/* Untere Leiste */
+#tabs { position: fixed; z-index: 1; inset: auto 0 0; display: flex; height: var(--foot); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ground, var(--page)); box-shadow: 0 -1px var(--line); }
+#tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); font-size: 13px; line-height: 1.2; text-decoration: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+#tabs a[aria-current] { color: var(--ink); font-weight: 600; }
+#tabs a[aria-current] .icon { color: var(--accent); fill: color-mix(in srgb, var(--accent) 35%, transparent); }
+#tabs a:active .icon { transform: scale(0.88); }
+
+/* Der alte Kopf der Seite ist hier ein Blatt, das von oben aufgeht: Suche, Personen, Favoriten, Einstellungen */
+header[popover] { inset: 0 0 auto; width: 100%; max-width: none; max-height: 100dvh; margin: 0; padding: max(8px, env(safe-area-inset-top)) var(--edge) 20px; overflow: auto; border: 0; border-radius: 0 0 16px 16px; background: var(--card); color: var(--ink); }
+header[popover]:not(:popover-open) { display: none; }
+header[popover]:popover-open { display: grid; grid-template-columns: 1fr auto; gap: 16px; }
+header[popover]::backdrop { background: rgb(0 0 0 / 0.6); }
+header:focus { outline: none; }
+header .close, header .settings { display: none; }
+header[popover] .close { display: block; order: 0; min-width: 44px; min-height: 44px; margin-right: -12px; font-size: 18px; text-decoration: none; }
+header[popover] .settings { display: block; justify-self: start; min-height: 44px; }
+header[popover] .brand { order: 0; align-self: center; }
+header[popover] > * { order: 3; grid-column: 1 / -1; }
+header[popover] > :is(.brand, .close) { grid-column: auto; }
+header[popover] #people { order: 2; display: grid; gap: 4px; }
+#people .chip .who { flex: 1; font-size: 20px; }
+#people button.star, .favorite .star { margin-left: -12px; }
+#results { width: 100%; }
+#results li { min-height: 52px; padding-inline: 0; }
+header[popover] #open { display: none; }
+header[popover] #add { display: block; position: static; width: auto; margin: 0; padding: 0; border: 0; background: none; }
+header[popover] #open[hidden] + #add form { display: none; }
+#add input { min-height: 44px; }
+.favorites { gap: 0 24px; }
+
+/* Mehr Luft */
+.page > :not(.hero, nav, .page) { margin-inline: var(--edge); }
+section, .pair { margin-top: 56px; }
+.glow #main > :is(section, .pair) { margin-top: 28px; }
+.glow #main > section + section { margin-top: 64px; }
+.glow #main > .note { margin-top: 32px; }
+#main > .pair > section { margin-top: 0; }
+#main > .pair { gap: 56px; }
+.glow #main { min-height: calc(100dvh - 200px); }
+h2 { gap: 8px 16px; margin-bottom: 20px; font-size: 28px; }
+.band, .band-row { height: var(--head); }
+.years { height: var(--head); }
+.hero .lead { padding-block: 16px 0; gap: 14px; }
+.hero h1 { font-size: 40px; }
+.hero h1.long { font-size: 30px; }
+.hero h1 > small { font-size: 16px; }
+.total b { font-size: 76px; }
+.figures { gap: 28px; }
+.numbers { row-gap: 20px; }
+footer { margin-top: 72px; }
+/* Der Sand liegt vor dem Fußblock, dessen Linie ist sein Boden */
+#dune { padding: 0 var(--edge); }
+.swarm #dune.dots { touch-action: pan-y pinch-zoom; }
+.swarm #dune.dots::after { content: ""; display: block; height: 260px; }
+.swarm #dune.dots + footer { margin-top: 0; }
+#dune:has(+ footer[hidden]) { display: none; }
+.row { padding: 12px 0; gap: 12px; }
+.row .cover { width: 52px; }
+.row small { line-height: 1.35; }
+.pos { width: 1.6em; }
+.moves .row .pos { width: 2.4em; }
+.move { font-size: 12px; }
+.move.fresh { padding: 0 4px; }
+.first strong, .first .pos { font-size: 28px; }
+.first small { font-size: 17px; }
+.more { width: 100%; margin-top: 24px; }
+.switch { flex: 1 0 100%; margin: 0; }
+.switch button { flex: 1; white-space: nowrap; }
+.weekdays li { min-height: 52px; }
+.table summary { min-width: 44px; }
+
+/* Overview: Karten untereinander */
+.page > .deck.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 28px; }
+.card { min-width: 0; padding: 20px 18px 10px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.card > h2 { margin-bottom: 14px; }
+.deck > .invite { margin: 0; }
+.card > section { margin: 0; }
+.card .figures { gap: 22px; }
+.card .total b { font-size: 68px; }
+.card .on { display: flex; align-items: center; min-height: 52px; font-weight: 600; text-decoration: none; }
+.card:has(#numbers) { padding-bottom: 20px; }
+.best3 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; margin-bottom: 8px; }
+.best3 li { min-width: 0; }
+.best3 li:first-child { grid-column: 1 / -1; }
+.best3 a { display: block; text-decoration: none; }
+.best3 li:first-child a { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; gap: 14px; }
+.best3 .cover { width: 100%; border-radius: 8px; }
+.best3 li:not(:first-child) .cover { margin-bottom: 8px; }
+.best3 span > :is(strong, small) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.25; }
+.best3 span > b { display: block; font-size: 28px; line-height: 1.1; color: var(--accent); }
+.best3 li:first-child strong { -webkit-line-clamp: 4; font-size: 20px; }
+.best3 li:not(:first-child) :is(strong, small) { -webkit-line-clamp: 1; }
+.best3 .count.count { margin-top: 3px; color: var(--accent); }
+/* Einladung zum Vergleich, auch als Zeichen oben in der Leiste */
+.invite { padding: 20px 18px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.page > .invite.invite { margin-top: 14px; }
+#side-by-side ~ .invite.invite { margin-top: 56px; }
+.invite h2 { margin-bottom: 6px; font-size: 24px; }
+.invite button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 16px; font-size: 17px; }
+
+/* Genres: Liste mit Balken, auf der Karte nur die ersten drei */
+.card #genres :is(h2, .chip:nth-child(n + 4), .genres + small) { display: none; }
+.card .genres .chip.chip { min-height: 84px; font-size: 26px; }
+.genres { display: grid; gap: 0; }
+.genres .chip { position: relative; justify-content: space-between; min-height: 60px; border-bottom: 1px solid var(--line); font-size: 20px; }
+.genres .chip small { font-size: 18px; color: var(--ink); }
+.genres .chip::after { content: ""; position: absolute; left: 0; bottom: -1px; width: calc(var(--share) * 100%); height: 6px; border-radius: 0 6px 6px 0; background: var(--bar); }
+.genres .chip:first-child::after { background: var(--accent); }
+.empty p { font-size: 20px; line-height: 1.4; }
+.empty button { margin-top: 20px; }
+
+/* Vergleich */
+#in-common > h3 { display: none; } /* steht schon oben in der Leiste */
+#in-common > h2 { margin-bottom: 14px; }
+.in-artists > h3, .in-albums > h3 { margin-top: 0; }
+#in-common > .pair { margin-top: 0; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 28px; }
+.shortcuts button { display: inline-flex; align-items: center; padding: 0 14px 0 8px; border-color: var(--line); border-radius: 22px; background: none; }
+#not-shared .whose { margin: 0 0 6px; }
+#not-shared .own { margin-top: 0; padding-top: 4px; }
+#not-shared .own ~ .own { margin-top: 28px; padding-top: 24px; border-top: 3px solid var(--who); }
+#not-shared .own h3 { margin-bottom: 4px; }
+#not-shared .pair { gap: 28px; margin: 0; }
+#not-shared .more { margin-top: 14px; }
+.duel h3 { margin: 0 0 6px; font-size: 16px; font-weight: 400; color: var(--muted); }
+.duel .bout { padding: 16px 0 18px; }
+.duel .bout + .bout { border-top: 1px solid var(--line); }
+.duel b { font-size: 18px; color: var(--muted); overflow-wrap: anywhere; }
+.duel b.lead1 { color: var(--ink); }
+.duel a { text-decoration: none; }
+.pair2 .sides { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: 16px; line-height: 1.2; }
+.pair2 .sides > :last-child { text-align: right; }
+.pair2 > .sides { padding-bottom: 12px; font-size: 20px; border-bottom: 1px solid var(--line); }
+.pair2 h3 { text-align: center; margin-bottom: -4px; }
+.pair2 b { font-size: 26px; font-weight: 400; }
+.pair2 b.lead1 { font-weight: 600; }
+.pair2 b:has(a) { font-size: 22px; }
+.tug { display: flex; gap: 3px; height: 12px; margin-top: 10px; }
+.tug i { flex: 0 1 0; min-width: 3px; background: var(--who); }
+.tug i:first-child { border-radius: 6px 0 0 6px; }
+.tug i:last-child { border-radius: 0 6px 6px 0; }
+.duel .line { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
+.duel .line:has(.rail) { grid-template-columns: 5em minmax(0, 1fr) 4.4em; } /* gleich lange Schienen, sonst lassen sich die Balken nicht vergleichen */
+.duel .line > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duel .line b { text-align: right; }
+.duel .rail { height: 10px; }
+.duel .rail i { display: block; height: 100%; min-width: 2px; border-radius: 0 5px 5px 0; background: var(--who); }
+.hear { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#main .counts:not(.many) { width: 100%; padding: 0; margin: 0; }
+
+/* Schmale Handys */
+@media (max-width: 350px) {
+	.views a { font-size: 15px; padding-inline: 2px; }
+	.card { padding-inline: 14px; }
+	.card .total b { font-size: 56px; }
+	.total b { font-size: 64px; }
+}
+/* Quer: wenig Höhe, also alles in einer Zeile */
+@media (max-height: 500px) {
+	:root { --top: 46px; --foot: calc(46px + env(safe-area-inset-bottom)); --head: 170px; --lift: 210px; }
+	html { scroll-padding-top: 60px; }
+	#bar { flex-wrap: nowrap; }
+	.whom { flex: 0 1 auto; max-width: 30vw; }
+	.views { flex: 1; justify-content: center; margin-inline: 8px; }
+	.views a { flex: 0 1 auto; min-height: var(--top); padding-inline: 10px; }
+	.views:empty { display: block; }
+	#bar > .sheet, .slot { order: 1; }
+	#tabs a { flex-direction: row; gap: 8px; font-size: 14px; }
+	.band-row { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+	#main .top.top { grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
+	.first { top: 62px; }
+	#artists .first { order: 0; }
+	.first strong, .first .pos { font-size: 20px; }
+	.first small, .first .plays { font-size: 15px; }
+	.one { gap: 10px; margin-top: 10px; }
+	.clock svg { max-width: 300px; }
+	.page > .deck.deck { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	#bar #search { order: 1; flex: 0 1 200px; margin: 0; }
+	#bar #search input { min-height: 38px; }
+	#bar #results { max-height: calc(100dvh - 110px); }
+	.switch { flex: 0 1 auto; margin-left: auto; }
+	header[popover] #people { grid-template-columns: 1fr 1fr; }
+}
+/* Kalender: drei Monate nebeneinander, seitlich gewischt wechselt das Jahr */
+.calendar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px; touch-action: pan-y pinch-zoom; }
+.month { gap: 2px; }
+.year { justify-content: space-between; }
+@media (max-height: 500px) { .calendar { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

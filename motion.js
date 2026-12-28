@@ -6,9 +6,9 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=22";
-import { heap, reachOf } from "./sand.js?v=22";
-import { write } from "./waves.js?v=22";
+import { mass } from "./buddies.js?v=23";
+import { heap, reachOf } from "./sand.js?v=23";
+import { write } from "./waves.js?v=23";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -496,13 +496,19 @@ function scan() {
 function settle(shape) {
 	const p = shape.points;
 	const { left, top, bottom, width, height } = shape.el.getBoundingClientRect();
+	if (!width) return; // in einem anderen Tab
+	if (p) bundles.add(p); // swap() hatte es weggelegt
 	if (p?.sand && p.width === width) return void (p.y = bottom + scrollY - HIGH);
 	if (!p || Math.abs(width - p.width) > 1 || Math.abs(height - p.height) > 1) return lay(shape);
 	[p.x, p.y] = [left, top + scrollY];
 }
+// Handy: was der Wechsel des Tabs versteckt hat, wird nicht mehr gezeichnet. settle() holt es wieder, wenn es ins Bild kommt
+export const swap = safe(() => {
+	for (const { el, points } of all.values()) if (points && !el.getClientRects().length) bundles.delete(points);
+});
 // Neue Farben oder Zahlen
 function renew(shape) {
-	if (near.has(shape) || shape.points?.sand) return lay(shape);
+	if ((near.has(shape) || shape.points?.sand) && shape.el.getClientRects().length) return lay(shape);
 	if (shape.points) drop(shape.points);
 	shape.points = null;
 }
@@ -766,7 +772,7 @@ function gather() {
 }
 // Farben der Seite, im Vergleich die der beiden
 function dress() {
-	const parts = document.querySelector("footer").dots?.parts;
+	const parts = [...document.querySelectorAll("footer, #dune")].find((el) => el.dots)?.dots.parts;
 	const colors = parts?.[0].tone ? parts.map(({ tone }) => toneOf(root, tone)) : [toneOf(root), toneOf(root, "accent")];
 	for (let i = 0; i < buddies.n; i++) {
 		const color = blend(colors[i % colors.length], WHITE, 0.1 + roll(i + 9) * 0.35);
@@ -1067,7 +1073,7 @@ if (on) try {
 	new MutationObserver(safe(() => scan())).observe(main, { childList: true, subtree: true });
 	const sizes = new ResizeObserver(follow);
 	sizes.observe(main);
-	sizes.observe(document.querySelector("footer"));
+	for (const el of document.querySelectorAll("footer, #dune")) sizes.observe(el);
 	addEventListener("resize", () => { if (on) { resize(); follow(); } });
 	addEventListener("scroll", () => {
 		if (!on) return;
