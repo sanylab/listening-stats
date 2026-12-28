@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=38";
-import { RIM, clash, playInView } from "./clash.js?v=38";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=38";
-import { clearCache, load, overview, playingNow } from "./data.js?v=38";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=38";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=38";
-import { flow } from "./count.js?v=38";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=38";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=38";
-import { recapData, recapDialog } from "./recap.js?v=38";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=38";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=39";
+import { RIM, clash, playInView } from "./clash.js?v=39";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=39";
+import { clearCache, load, overview, playingNow } from "./data.js?v=39";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=39";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=39";
+import { flow } from "./count.js?v=39";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=39";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=39";
+import { recapData, recapDialog } from "./recap.js?v=39";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=39";
 import {
-	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
+	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=38";
+} from "./stats.js?v=39";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -1167,21 +1167,116 @@ const versus = (zeit, before) => {
 	return days === 1 ? "the day before" : `the ${days} days before`;
 };
 
-// Fenster für einen eigenen Zeitraum
+// Fenster für einen eigenen Zeitraum: ein Kalender für Anfang und Ende, Jahr und Monat je ein Klick.
+// cursor = Tag, auf dem die Tastatur steht; sein Monat ist zu sehen. over = Tag unter der Maus, solange das Ende fehlt
 function askPeriod(names, zeit, first, nav) {
 	const today = day(Date.now() / 1000);
-	const [from, to] = isCustom(zeit) ? zeit.split("..") : [day(daysAgo(29)), today];
-	const field = (name, value) => h("label", {}, name, h("input", { type: "date", required: true, min: first, max: today, value }));
-	const box = h("dialog", { ariaLabel: "Custom time range", onclose: () => box.remove() }, h("form", {
-		onsubmit: (e) => {
-			e.preventDefault();
-			const days = [...e.target.querySelectorAll("input")].map((input) => input.value).sort(); // vertauscht ist auch gemeint
-			box.close();
-			go(href(names, route().target, days.join("..")), true);
+	const within = (b) => (b < first ? first : b > today ? today : b);
+	let range = (isCustom(zeit) ? zeit.split("..") : [day(daysAgo(29)), today]).map(within);
+	let cursor = range[1];
+	let shown, over;
+	let cells = new Map();
+
+	const monthNo = (b) => Number(b.slice(0, 4)) * 12 + Number(b.slice(5, 7)) - 1; // fortlaufend gezählt
+	const visit = (b, focus) => {
+		cursor = within(b);
+		if (shown !== cursor.slice(0, 7)) fill();
+		if (focus) {
+			if (range.length === 1) over = cursor;
+			cells.get(cursor).focus();
+		}
+		paint();
+	};
+	const turn = (by) => visit(moveDay(cursor, 0, by));
+	const choose = (b) => {
+		range = pickDay(range, b);
+		over = undefined;
+		visit(b);
+	};
+	const fill = () => {
+		shown = cursor.slice(0, 7);
+		const days = buckets(new Date(`${shown}-01T12:00`) / 1000, new Date(`${moveDay(`${shown}-01`, -1, 1)}T12:00`) / 1000, day);
+		const lead = (new Date(`${days[0]}T12:00`).getDay() + 6) % 7;
+		cells = new Map(days.map((b) => [b, h("button", {
+			type: "button", role: "gridcell", textContent: Number(b.slice(8)), disabled: b !== within(b), onclick: () => choose(b),
+			ariaLabel: bucketName(b, { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+		})]));
+		const all = [...Array(lead).fill(null), ...cells.values()];
+		const weeks = Array.from({ length: Math.ceil(all.length / 7) }, (_, i) => h("div", { role: "row" }, all.slice(i * 7, i * 7 + 7)));
+		css(cells.get(days[0]), { "grid-column": lead + 1 });
+		grid.replaceChildren(...weeks);
+		title.textContent = grid.ariaLabel = bucketName(shown, { month: "long", year: "numeric" });
+	};
+	const paint = () => {
+		const [a, b] = range.length === 2 ? range : pickDay(range, over ?? range[0]);
+		for (const [key, cell] of cells) {
+			cell.className = [key >= a && key <= b && "in", key === a && "from", key === b && "to", range.includes(key) && "picked"].filter(Boolean).join(" ");
+			cell.ariaSelected = String(key >= a && key <= b);
+			cell.tabIndex = key === cursor ? 0 : -1;
+		}
+		const at = monthNo(cursor);
+		years.forEach((button) => (button.ariaCurrent = button.textContent === shown.slice(0, 4) ? "true" : null));
+		months.forEach((button, i) => {
+			const m = at - (at % 12) + i;
+			button.ariaCurrent = m === at ? "true" : null;
+			button.disabled = m < monthNo(first) || m > monthNo(today);
+		});
+		const held = document.activeElement;
+		back.disabled = at === monthNo(first);
+		on.disabled = at === monthNo(today);
+		if (held?.disabled && box.contains(held)) cells.get(cursor).focus(); // sonst verliert die Tastatur am Rand ihren Platz
+		[start, end].forEach((el, i) => {
+			const text = range[i] ? bucketName(range[i]) : "Pick a day";
+			if (el.textContent !== text) el.textContent = text; // sonst liest ein Vorleser es bei jeder Bewegung neu vor
+		});
+		end.parentNode.classList.toggle("open", !range[1]);
+	};
+
+	const button = (textContent, onclick, more) => h("button", { type: "button", textContent, onclick, ...more });
+	const [firstYear, lastYear] = [first, today].map((b) => Number(b.slice(0, 4)));
+	const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => button(String(firstYear + i), () => turn((firstYear + i - Number(cursor.slice(0, 4))) * 12)));
+	const months = Array.from({ length: 12 }, (_, i) => button(bucketName(`2024-${String(i + 1).padStart(2, "0")}`, { month: "short" }), () => turn(i - (monthNo(cursor) % 12))));
+	const [start, end] = [h("b"), h("b")];
+	const [back, on] = [button("←", () => turn(-1), { ariaLabel: "Previous month" }), button("→", () => turn(1), { ariaLabel: "Next month" })];
+	const title = h("b", { ariaLive: "polite" });
+	const grid = h("div", {
+		className: "days", role: "grid", ariaMultiSelectable: "true",
+		onpointermove: (e) => { // nicht pointerover: das käme auch bei ruhender Maus, wenn die Tastatur den Monat wechselt
+			const hit = [...cells].find(([, cell]) => cell === e.target);
+			if (range.length === 2 || !hit || hit[0] === over) return;
+			over = hit[0];
+			paint();
 		},
-	}, field("From", from < first ? first : from), field("To", to), h("div", {}, h("button", { className: "loud", textContent: "Show" }), h("button", { type: "button", textContent: "Cancel", onclick: () => box.close() }))));
+		onpointerleave: () => {
+			over = undefined;
+			paint();
+		},
+		onkeydown: (e) => {
+			const weekday = (new Date(`${cursor}T12:00`).getDay() + 6) % 7;
+			const by = { ArrowLeft: [-1], ArrowRight: [1], ArrowUp: [-7], ArrowDown: [7], Home: [-weekday], End: [6 - weekday], PageUp: [0, e.shiftKey ? -12 : -1], PageDown: [0, e.shiftKey ? 12 : 1] }[e.key];
+			if (!by) return;
+			e.preventDefault();
+			visit(moveDay(cursor, ...by), true);
+		},
+	});
+	const whole = button("Whole month", () => {
+		range = [within(`${shown}-01`), within(moveDay(`${shown}-01`, -1, 1))];
+		paint();
+	}, { className: "plain" });
+	const box = h("dialog", { className: "ask range", ariaLabel: "Custom time range", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
+		h("div", { className: "ends", ariaLive: "polite" }, h("p", {}, h("small", { textContent: "From" }), start), h("p", {}, h("small", { textContent: "To" }), end)),
+		h("div", { className: "jump", role: "group", ariaLabel: "Year" }, years),
+		h("div", { className: "jump months", role: "group", ariaLabel: "Month" }, months),
+		h("div", { className: "year" }, back, title, on, whole),
+		h("div", { className: "week-names", ariaHidden: "true" }, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((name) => h("span", { textContent: name }))),
+		swipe(grid, turn),
+		h("div", { className: "answers" }, button("Show", () => {
+			box.close();
+			go(href(names, route().target, `${range[0]}..${range.at(-1)}`), true); // ohne Ende: nur dieser Tag
+		}, { className: "loud" }), button("Cancel", () => box.close()))));
 	nav.append(box);
 	box.showModal();
+	visit(cursor, true);
 }
 
 function periodPicker(names, zeit) {

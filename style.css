@@ -95,10 +95,6 @@ button.star[aria-pressed="true"] { color: var(--accent); }
 /* Fenster: eigener Zeitraum, Cover-Frage, Rückblick */
 dialog { width: min(360px, 100% - 32px); padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / 0.6); }
-dialog form { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 12px; }
-dialog form label { display: grid; gap: 4px; min-width: 0; font-size: 14px; color: var(--muted); }
-dialog form input { min-width: 0; min-height: 44px; padding: 7px 8px; border: 1px solid var(--muted); border-radius: 6px; background: var(--page); color: var(--ink); font-size: 16px; }
-dialog form div { grid-column: 1 / -1; display: flex; gap: 10px; }
 .ask { width: min(480px, 100% - 32px); padding: 0; }
 .ask > div { display: grid; gap: 16px; padding: 24px; }
 .ask-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
@@ -107,6 +103,36 @@ dialog form div { grid-column: 1 / -1; display: flex; gap: 10px; }
 .ask .plain { min-width: 44px; min-height: 44px; margin: -8px -12px -8px 0; font-size: 18px; text-decoration: none; }
 .answers { display: flex; flex-wrap: wrap; gap: 10px; }
 .answers button { flex: 1 1 auto; min-height: 44px; }
+/* Eigener Zeitraum: rollt sich auf wie das Menü */
+.range { width: min(420px, 100% - 24px); animation: unroll 0.6s cubic-bezier(0.4, 0.1, 0.3, 1); }
+.range > div { gap: 14px; padding: 20px clamp(12px, 4vw, 20px); }
+.range button { touch-action: manipulation; }
+.ends { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ends p { padding-bottom: 6px; border-bottom: 2px solid var(--line); font-size: 20px; line-height: 1.3; }
+.ends .open { border-color: var(--accent); }
+.ends .open b { font-weight: 400; color: var(--muted); }
+.jump { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.months { grid-template-columns: repeat(6, 1fr); }
+.jump button, .days button { min-width: 0; min-height: 40px; padding: 0; border: 0; background: none; font-variant-numeric: tabular-nums; }
+.jump button { border-radius: 0; color: var(--muted); }
+.jump button:hover { color: var(--ink); }
+.jump button[aria-current] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.range button:disabled { opacity: 0.3; cursor: default; }
+.range .year { flex-wrap: wrap; justify-content: flex-start; gap: 2px; margin: 0; }
+.range .year b { min-width: 7.4em; font-size: 16px; }
+.range .year .plain { margin: 0 0 0 auto; font-size: 14px; text-decoration: underline; }
+.week-names, .days > div { display: grid; grid-template-columns: repeat(7, 1fr); }
+.week-names { margin-bottom: -10px; font-size: 13px; text-align: center; color: var(--muted); }
+.days { display: grid; grid-template-rows: repeat(6, 40px); row-gap: 2px; } /* immer sechs Wochen hoch, damit beim Blättern nichts springt */
+.days button { border-radius: 0; }
+.days button:hover { background: var(--line); }
+.days .in.in { background: color-mix(in srgb, var(--accent) 24%, var(--card)); }
+.days .from { border-radius: 6px 0 0 6px; }
+.days .to { border-radius: 0 6px 6px 0; }
+.days .from.to { border-radius: 6px; }
+.days .picked.picked { background: var(--accent); color: var(--page); font-weight: 600; }
+.range :focus-visible { outline-offset: -3px; }
+.days .picked:focus-visible { outline-color: var(--page); }
 
 /* Kopf: das Bild führt über die ganze Breite, Text steht nie darauf */
 .band { width: 100%; height: clamp(300px, 31vw, 440px); }

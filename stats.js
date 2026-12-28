@@ -52,6 +52,14 @@ export const day = (ts) => {
 };
 export const month = (ts) => day(ts).slice(0, 7);
 
+// Kalendertag verschoben um Monate, dann Tage. Gibt es den Tag dort nicht, gilt der letzte des Monats (31. Mai -> 30. April)
+export const moveDay = (b, days, months = 0) => {
+	const [y, m, d] = b.split("-").map(Number);
+	return day(new Date(y, m - 1 + months, Math.min(d, new Date(y, m + months, 0).getDate()) + days) / 1000);
+};
+// Zeitraum aus zwei Klicks: Der erste beginnt neu, der zweite ergänzt das andere Ende, egal in welcher Reihenfolge
+export const pickDay = (range, b) => (range.length === 1 ? [...range, b].sort() : [b]);
+
 const addSeries = (target, series) => {
 	for (const [bucket, n] of Object.entries(series)) target[bucket] = (target[bucket] ?? 0) + n;
 };
