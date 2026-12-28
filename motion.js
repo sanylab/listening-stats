@@ -6,10 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=39";
-import { heap, reachOf } from "./sand.js?v=39";
-import { write } from "./waves.js?v=39";
-import { SCALE, chime, cue, ready, tap, wind } from "./sound.js?v=39";
+import { mass } from "./buddies.js?v=40";
+import { heap, reachOf } from "./sand.js?v=40";
+import { write } from "./waves.js?v=40";
+import { SCALE, chime, cue, ready, tap, wind } from "./sound.js?v=40";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;

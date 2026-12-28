@@ -108,7 +108,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .range > div { gap: 14px; padding: 20px clamp(12px, 4vw, 20px); }
 .range button { touch-action: manipulation; }
 .ends { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.ends p { padding-bottom: 6px; border-bottom: 2px solid var(--line); font-size: 20px; line-height: 1.3; }
+.range { --rule: color-mix(in srgb, var(--ink) 20%, transparent); }
+.ends p { padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; font-size: 20px; line-height: 1.3; }
+.range .jump { padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.range > div > :last-child { padding-top: 14px; border-top: 1px solid var(--rule); }
 .ends .open { border-color: var(--accent); }
 .ends .open b { font-weight: 400; color: var(--muted); }
 .jump { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
