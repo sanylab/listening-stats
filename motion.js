@@ -6,10 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=32";
-import { heap, reachOf } from "./sand.js?v=32";
-import { write } from "./waves.js?v=32";
-import { cue, tap } from "./sound.js?v=32";
+import { mass } from "./buddies.js?v=33";
+import { heap, reachOf } from "./sand.js?v=33";
+import { write } from "./waves.js?v=33";
+import { cue, tap, wind } from "./sound.js?v=33";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -722,7 +722,6 @@ function begin(shape, wait) {
 		else if (p.kind !== "load") cue("dot", wait + 0.75 * LEAD); // erst, wenn die ersten ankommen
 		load(p);
 	}
-	if (p.sand) cue("grain", wait + 1); // beim Aufprall
 	if (shape.key) done.add(shape.key);
 	shape.begun = true;
 }
@@ -799,6 +798,9 @@ function herd(dt) {
 	const { d, n, mass: { x, y, vx, vy, deep } } = buddies;
 	buddies.mass.step(dt, { width: root.clientWidth, height: innerHeight, scroll: scrollY, mouse });
 	if (performance.now() - mouse.at < 100 && x.some((px, i) => Math.hypot(px - mouse.x, y[i] - scrollY - mouse.y) < 90)) tap("swarm"); // der Zeiger fährt in den Schwarm
+	// je schneller der sichtbare Teil fliegt, desto deutlicher rauscht er
+	const fast = x.reduce((sum, px, i) => sum + (px > 0 && px < root.clientWidth && y[i] > scrollY && y[i] < scrollY + innerHeight ? Math.hypot(vx[i], vy[i]) : 0), 0) / n;
+	wind(clamp((fast - 60) / 600, 0, 1));
 	for (let i = 0, o = 0; i < n; i++, o += WIDTH) {
 		d[o + 2] = x[i];
 		d[o + 3] = y[i];
@@ -836,6 +838,8 @@ function frame(now) {
 	if (ground?.stirred) {
 		ground.stirred = ground.sand.step(dt);
 		grains(ground);
+		const hits = ground.sand.landed(); // Klang erst beim Aufschlag, je mehr zugleich, desto kräftiger
+		if (hits > 2 && Math.random() < 0.6) tap("grain", 1, Math.min(1, 0.3 + hits / 30));
 	}
 	herd(dt);
 	busy = draw() || ground?.stirred || seconds() - ring.at < ring.life;
@@ -1105,7 +1109,7 @@ if (on) try {
 		if ((!dx && !dy) || time > 0.12 || path[0] < 0) return;
 		const ground = sandy();
 		if (ground && y + scrollY > ground.y + HIGH - 420) {
-			if (ground.sand.sweep(path[0] - ground.x, path[1] - ground.y, path[2] - ground.x, path[3] - ground.y, time)) tap("grain");
+			ground.sand.sweep(path[0] - ground.x, path[1] - ground.y, path[2] - ground.x, path[3] - ground.y, time);
 			ground.stirred = true;
 		}
 		kick(...path);
@@ -1123,7 +1127,7 @@ if (on) try {
 		});
 		const ground = sandy();
 		if (!ground) return;
-		if (ground.sand.tap(pressed.x - ground.x, pressed.y - ground.y)) tap("grain");
+		ground.sand.tap(pressed.x - ground.x, pressed.y - ground.y);
 		ground.stirred = true;
 	}, { passive: true });
 	addEventListener("keydown", (e) => { if (e.key === "Enter") pressed.at = -9; });

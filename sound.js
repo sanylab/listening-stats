@@ -6,11 +6,12 @@ export const SOUNDS = {
 	dot: [[40, 0, 2, ["t", 200, 420, 0.06, 0.09]]], // Ankunft der Punkte
 	kick: [[5, 0, 0.35, ["t", 85, 120, 0.11, 0.14]]], // Punkte wegstoßen: dumpf (mit der Maus einzeln, siehe tap)
 	swarm: [[1, 0, 0, ["t", 100, 150, 0.09, 0.1]]], // Maus im Begleitschwarm
-	grain: [[40, 0, 1.1, ["n", 250, 600, 0.05, 0.25]], [3, 0.5, 0.5, ["t", 70, 95, 0.22, 0.25]]], // Sandwurf
+	grain: [[1, 0, 0, ["n", 250, 600, 0.06, 0.3]]], // Sandkörner, die aufschlagen (siehe motion.js)
 	tick: [[12, 0, 1.4, ["t", 240, 240, 0.045, 0.2]]], // Zeiger der Uhr
 	hover: [[1, 0, 0, ["t", 210, 210, 0.07, 0.14]]], // Maus über Links, Songs, Reitern
 	tab: [[1, 0, 0, ["t", 165, 165, 0.12, 0.35]]], // Klick
 };
+const SCALE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3]; // Tonleiter beim Überfahren
 const VOLUME = 0.17; // wie in der Hörprobe
 const [MAX_VOICES, GAP] = [24, 60]; // höchstens zugleich, und Mindestabstand einzelner Tupfer in ms
 
@@ -34,11 +35,11 @@ function ready() {
 	return true;
 }
 
-function voice([kind, lo, hi, dur, level], at) {
-	const f = lo + Math.random() * (hi - lo);
+function voice([kind, lo, hi, dur, level], at, pitch = 1, strength = 1) {
+	const f = (lo + Math.random() * (hi - lo)) * pitch;
 	const env = new GainNode(ctx, { gain: 0 });
 	env.gain.setValueAtTime(0, at);
-	env.gain.linearRampToValueAtTime(level, at + 0.006);
+	env.gain.linearRampToValueAtTime(level * strength, at + 0.006);
 	env.gain.exponentialRampToValueAtTime(0.001, at + dur);
 	let source;
 	if (kind === "n") {
@@ -69,12 +70,52 @@ export function cue(name, wait = 0) {
 }
 
 // Ein einzelner Tupfer, für alles, was der Zeiger anstößt
-export function tap(name) {
+export function tap(name, pitch, strength) {
 	const now = performance.now();
-	if (now - (last[name] ?? -GAP) < GAP || voices >= MAX_VOICES || !ready()) return;
+	if (now - (last[name] ?? -GAP) < GAP || voices >= MAX_VOICES || !ready()) return false;
 	last[name] = now;
 	voices++;
-	voice(SOUNDS[name][0][3], ctx.currentTime + 0.01).onended = () => voices--;
+	voice(SOUNDS[name][0][3], ctx.currentTime + 0.01, pitch, strength).onended = () => voices--;
+	return true;
+}
+
+// Weiches Rauschen für Menü und Schwarm: dumpf gefiltert, ohne Anschlag
+function hiss() {
+	const source = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true });
+	const filter = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 200 });
+	const env = new GainNode(ctx, { gain: 0 });
+	source.connect(filter).connect(env).connect(out);
+	return { source, filter, env };
+}
+
+// Wusch: ein Menü klappt auf oder wird gewählt
+export function swish() {
+	if (!ready()) return;
+	const { source, filter, env } = hiss();
+	const at = ctx.currentTime + 0.01;
+	filter.frequency.setValueAtTime(200, at);
+	filter.frequency.exponentialRampToValueAtTime(1100, at + 0.14);
+	filter.frequency.exponentialRampToValueAtTime(300, at + 0.34);
+	env.gain.setValueAtTime(0, at);
+	env.gain.linearRampToValueAtTime(0.5, at + 0.11);
+	env.gain.linearRampToValueAtTime(0, at + 0.34);
+	source.start(at, Math.random() * 0.5);
+	source.stop(at + 0.36);
+}
+
+// Dauerrauschen des Begleitschwarms, speed 0 (still) bis 1 (schnell). Ohne neue Meldung verklingt es.
+let breeze, blown = 0;
+export function wind(speed) {
+	const now = performance.now();
+	if (now - blown < 80 || (!breeze && !speed) || !ready()) return;
+	blown = now;
+	if (!breeze) (breeze = hiss()).source.start();
+	const { filter, env } = breeze;
+	const t = ctx.currentTime;
+	env.gain.cancelScheduledValues(t);
+	env.gain.setTargetAtTime(0.45 * speed ** 1.3, t, 0.15);
+	env.gain.setTargetAtTime(0, t + 0.2, 0.3);
+	filter.frequency.setTargetAtTime(180 + 700 * speed, t, 0.2);
 }
 
 if (globalThis.document) {
@@ -94,13 +135,17 @@ if (globalThis.document) {
 		else ctx?.suspend();
 	});
 	addEventListener("click", (e) => e.target !== button && e.target.closest?.("a, button, summary, [role=option]") && tap("tab"), true);
-	addEventListener("change", () => tap("tab"), true);
-	addEventListener("pointerdown", (e) => e.target.closest?.("select") && tap("tab"), true); // ein Menü öffnet ohne "click"
-	let [over, scrolled] = [null, -999];
+	addEventListener("change", (e) => (e.target.closest?.("select") ? swish() : tap("tab")), true);
+	addEventListener("pointerdown", (e) => !e.target.closest?.("option") && e.target.closest?.("select") && swish(), true); // ein Menü öffnet ohne "click"
+	let [over, scrolled, step, hovered] = [null, -999, 0, 0];
 	addEventListener("scroll", () => (scrolled = performance.now()), { passive: true, capture: true });
 	addEventListener("pointerover", (e) => {
-		const next = e.pointerType === "mouse" ? e.target.closest?.("a, button, summary, select, [role=option]") : null;
-		if (next && next !== over && performance.now() - scrolled > 150) tap("hover"); // nicht, wenn nur die Seite unter der Maus durchläuft
+		const next = e.pointerType === "mouse" ? e.target.closest?.("a, button, summary, option, select, [role=option]") : null;
+		const now = performance.now();
+		if (next && next !== over && now - scrolled > 150) { // nicht, wenn nur die Seite unter der Maus durchläuft
+			if (now - hovered > 1500) step = 0; // nach einer Pause wieder von unten
+			if (tap("hover", SCALE[step])) [step, hovered] = [Math.min(step + 1, SCALE.length - 1), now];
+		}
 		over = next;
 	}, true);
 	document.addEventListener("visibilitychange", () => document.hidden && ctx?.suspend());

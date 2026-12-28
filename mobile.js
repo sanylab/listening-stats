@@ -2,7 +2,7 @@
 // Dazu oben eine Leiste (Person, Zeitraum, Unterkategorien, im Tab Search das Suchfeld), unten die Tabs. Der <header> wird zum Blatt, das von oben aufgeht.
 // In Overview liegen Karten untereinander, siehe deck().
 // Der Tab steht als tab=… in der Adresse. Das Aussehen steht in mobile.css, das nur für Handys gilt.
-import { swap } from "./motion.js?v=32";
+import { swap } from "./motion.js?v=33";
 
 export const phone = matchMedia("(max-width: 700px), (max-height: 500px) and (pointer: coarse), (max-width: 900px) and (max-height: 500px)"); // genauso in index.html
 

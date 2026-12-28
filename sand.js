@@ -29,6 +29,7 @@ export function heap(width, height, weights, count, grain, old) {
 	const rand = Math.random;
 	const total = weights.reduce((a, b) => a + b, 0) || 1;
 	const begin = new Float32Array(count);
+	let hits = 0; // Körner, die seit der letzten Abfrage aufgeschlagen sind
 	let [clock, calm] = [0, 0]; // calm = so lange rutschen nur noch einzelne
 	// Schübe Sand, abwechselnd von links und rechts geworfen, meist auf die nähere Hälfte. Jeder landet dort, wo seine Körner hingehören
 	const clods = Array.from({ length: Math.ceil(count / CLOD) }, (_, c, half = (c + 0.5) * CLOD < count / 2) => ({ left: rand() < 0.2 ? !half : half, y: height - 130 - rand() * 170, time: rand() * 0.15 }));
@@ -108,6 +109,7 @@ export function heap(width, height, weights, count, grain, old) {
 			if (up < rows && up - k + Math.abs(d) < cost) [best, cost, top] = [c + d, up - k + Math.abs(d), up];
 		}
 		if (cost === Infinity) return;
+		hits++;
 		k = top;
 		const speed = Math.abs(vx[i]) + Math.abs(vy[i]);
 		if (speed < 260) return put(i, best, k);
@@ -177,6 +179,11 @@ export function heap(width, height, weights, count, grain, old) {
 	}
 	return {
 		x, y, width, weights, grain, cell, state,
+		landed() {
+			const n = hits;
+			hits = 0;
+			return n;
+		},
 		// Ein Schritt. Liefert, ob sich noch etwas bewegt
 		step(time) {
 			let awake = 0;
@@ -204,28 +211,20 @@ export function heap(width, height, weights, count, grain, old) {
 			const speed = Math.min(2600, long / time);
 			if (speed < 25) return;
 			const reach = reachOf(speed);
-			let hit = false;
 			for (let i = 0; i < count; i++) {
 				const part = Math.min(1, Math.max(0, ((x[i] - ax) * dx + (y[i] - ay) * dy) / (long * long)));
 				const far = Math.hypot(x[i] - ax - dx * part, y[i] - ay - dy * part);
 				if (far > reach) continue;
 				toss(i, knock(dx, dy, long, speed, 1 - far / reach));
-				hit = true;
 			}
-			return hit;
 		},
 		// Tippen: ein kleiner Krater
 		tap(px, py) {
-			let hit = false;
 			for (let i = 0; i < count; i++) {
 				const [dx, dy] = [x[i] - px, y[i] - py];
 				const far = Math.hypot(dx, dy) || 1;
-				if (far < 62) {
-					toss(i, pop(dx, dy, far));
-					hit = true;
-				}
+				if (far < 62) toss(i, pop(dx, dy, far));
 			}
-			return hit;
 		},
 	};
 }

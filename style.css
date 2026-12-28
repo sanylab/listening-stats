@@ -581,3 +581,21 @@ button:active { transform: scale(0.97); }
 a.row:hover .cover { transform: scale(1.06); }
 a.row:active .cover, a.first:active .cover { transform: scale(0.97); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Zeitraum-Menü klappt weich auf. Nur mit Maus und wo der Browser es kann, sonst bleibt das Menü des Geräts */
+@media (hover: hover) and (pointer: fine) {
+	@supports (appearance: base-select) {
+		nav select, nav select::picker(select) { appearance: base-select; }
+		nav select { align-items: center; gap: 8px; }
+		nav select::picker(select) { max-height: 70vh; margin-block: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); opacity: 0; translate: 0 -12px; clip-path: inset(0 0 100% 0); transition: opacity 0.25s, translate 0.3s, clip-path 0.35s, overlay 0.35s allow-discrete, display 0.35s allow-discrete; }
+		nav select:open::picker(select) { opacity: 1; translate: 0 0; clip-path: inset(0 0 0 0); }
+		nav select option { min-height: 32px; padding: 4px 10px; border-radius: 6px; cursor: pointer; }
+		nav select option:hover, nav select option:focus-visible, nav select option:checked { background: var(--line); }
+		@starting-style {
+			nav select:open::picker(select) { opacity: 0; translate: 0 -12px; clip-path: inset(0 0 100% 0); }
+		}
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	nav select::picker(select) { transition: none; }
+}
