@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=24";
-import { RIM, clash, playInView } from "./clash.js?v=24";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=24";
-import { clearCache, load, overview, playingNow } from "./data.js?v=24";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=24";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=24";
-import { flow } from "./count.js?v=24";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=24";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=24";
-import { recapData, recapDialog } from "./recap.js?v=24";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=24";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=25";
+import { RIM, clash, playInView } from "./clash.js?v=25";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=25";
+import { clearCache, load, overview, playingNow } from "./data.js?v=25";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=25";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=25";
+import { flow } from "./count.js?v=25";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=25";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=25";
+import { recapData, recapDialog } from "./recap.js?v=25";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=25";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=24";
+} from "./stats.js?v=25";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -395,9 +395,19 @@ document.fonts.addEventListener("loadingdone", () => document.querySelectorAll("
 
 // Zeitachse aller Bilder einer Seite: der gewählte Zeitraum, ab da, wo nennenswert gehört wurde
 let shownRange = [];
+let coverRange = []; // für die Kurven auf den Covern: bei „All time“ erst, seit regelmäßig gehört wird
 const spanOf = (range, series) => range.slice(firstOf(valuesOf(series, range)));
 // Für Listen aus der ganzen Historie
-const wholeSpan = (name) => (oldest(name) ? spanOf(buckets(oldest(name), Date.now() / 1000, month), allTime(name).series) : []);
+const wholeSpan = (name) => {
+	const range = oldest(name) ? buckets(oldest(name), Date.now() / 1000, month) : [];
+	return range.slice(steadyFrom(valuesOf(allTime(name).series, range)));
+};
+// Lief etwas überwiegend vor dem Beginn der Zeitachse, beginnt sie mit ihm: sonst bliebe seine Kurve leer
+function reaching(range, series = {}) {
+	const early = Object.keys(series).filter((b) => b.slice(0, 7) < range[0]?.slice(0, 7)).sort();
+	if (sum(early.map((b) => series[b])) <= sum(valuesOf(series, range))) return range;
+	return buckets(new Date(`${early[0].slice(0, 7)}-01T12:00`) / 1000, new Date(`${range.at(-1).slice(0, 7)}-01T12:00`) / 1000, month);
+}
 const merged = (list) => {
 	const all = {};
 	for (const series of list) for (const [b, n] of Object.entries(series ?? {})) all[b] = (all[b] ?? 0) + n;
@@ -411,7 +421,6 @@ const river = (songs, range = shownRange) => {
 // item: {artist, release, title, cover} für die Suche; dazu wahlweise by (alle Artists des Songs, wenn artist nur einer davon ist), series (Verlauf, auch als Funktion), range (eigene Zeitachse),
 // upright (Artist) und invented (Beispiel: nie danach suchen). label ist der Name auf dem Ersatz-Cover.
 const colorsOf = (item, label) => palette(item.upright ? label : item.release || label);
-const valuesIn = (item, range) => valuesOf(typeof item.series === "function" ? item.series() : item.series, range);
 const pageColors = () => ["--page", "--bar", "--accent"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name));
 // parts = [{colors, el, place}], bei zwei Personen zwei. el ist der Kopf mit dem Cover: hat jeder Teil eins, laufen sie in die Seite aus.
 let heads = [];
@@ -450,7 +459,13 @@ resized.observe(Object.assign(document.querySelector("header"), { draw: drape })
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
 	box.setAttribute("aria-hidden", "true");
-	const range = item.range ?? shownRange;
+	const axis = item.range ?? coverRange;
+	let range, values;
+	const trace = () => { // erst beim Zeichnen, die Suche nach dem Song kostet Zeit
+		if (values) return values;
+		const series = typeof item.series === "function" ? item.series() : item.series;
+		return (values = valuesOf(series, (range = reaching(axis, series))));
+	};
 	const big = extra === "big";
 	// Wann am meisten gehört: nur auf dem großen Cover, die kleinen versteht man dann mit
 	const when = big || extra === "marked" ? (i, width) => (range[i].length > 7 ? bucketName(range[i], { day: "numeric", month: "short" })
@@ -458,7 +473,7 @@ function cover(item, label, extra = "small") {
 	if (extra === "marked") when.size = 9; // Karten in Overview: Die Schilder treten zurück
 	const sleeve = () => {
 		if (box.firstChild) return;
-		const picture = { name: label, artist: extra !== "marked" && item.artist !== label && item.artist, values: valuesIn(item, range), colors: colorsOf(item, label), when };
+		const picture = { name: label, artist: extra !== "marked" && item.artist !== label && item.artist, values: trace(), colors: colorsOf(item, label), when };
 		// neben echten Covern hält sich das Ersatzbild an die Farben der Seite
 		box.append(canvas("", (c, width, height) => drawSleeve(c, external ? { ...picture, colors: pageColors() } : picture, width, height)));
 	};
@@ -467,7 +482,7 @@ function cover(item, label, extra = "small") {
 		resolve(true);
 		if (box.querySelector("img")?.naturalWidth > e.target.naturalWidth) return;
 		box.replaceChildren(e.target);
-		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, valuesIn(item, range), width, height, when)));
+		if (extra !== "small") box.append(canvas("trace", (c, width, height) => drawTrace(c, trace(), width, height, when)));
 	}, src }));
 	const sharp = async (urls) => {
 		for (const url of urls) if (await image(url)) return;
@@ -1804,7 +1819,7 @@ function invented() {
 		return [Math.floor(time / 1000), artist, title, "", 190_000, release];
 	}));
 	const p = { name: "nova", ...count(rows) };
-	shownRange = buckets(daysAgo(364), Date.now() / 1000, month);
+	coverRange = shownRange = buckets(daysAgo(364), Date.now() / 1000, month);
 	return { p, songs: p.topSongs.map((s) => ({ ...s, invented: true })) };
 }
 function example({ p, songs }) {
@@ -2056,6 +2071,8 @@ async function show(full = false) {
 	const v = view(found, zeit);
 	const people = found.map((n) => person(n, names.indexOf(n), v));
 	shownRange = v.bucket === month ? spanOf(v.range, merged(people.map((p) => p.series))) : v.range;
+	const since = steady(people, v);
+	coverRange = since.hint ? since.range : shownRange;
 	const offline = people.filter((p) => p.offline);
 	let page;
 	if (!people.length) page = start(); // niemand geladen: unter der Meldung gleich noch einmal fragen
