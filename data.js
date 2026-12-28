@@ -21,7 +21,7 @@ function readLimit(headers) {
 	resetAt = Math.max(resetAt, at);
 }
 
-async function get(path, onWait) {
+async function get(path, onWait, timeout = 60_000, tries = 6) {
 	for (let attempt = 1; ; attempt++) {
 		while (left <= running && Date.now() < resetAt + 1000) {
 			onWait?.();
@@ -30,7 +30,7 @@ async function get(path, onWait) {
 		let response;
 		running++;
 		try {
-			response = await fetch(`${API}/1/${path}`, { signal: AbortSignal.timeout(60_000) }).finally(() => running--);
+			response = await fetch(`${API}/1/${path}`, { signal: AbortSignal.timeout(timeout) }).finally(() => running--);
 			readLimit(response.headers);
 			if (response.status === 204) return null; // keine fertige Statistik vorhanden
 			if (response.ok) return (await response.json()).payload;
@@ -41,7 +41,7 @@ async function get(path, onWait) {
 		if (response && response.status < 500 && response.status !== 429) {
 			throw new Error(`ListenBrainz answered with error ${response.status}.`);
 		}
-		if (attempt >= 6) throw new Error("ListenBrainz is not reachable right now.");
+		if (attempt >= tries) throw new Error("ListenBrainz is not reachable right now.");
 		onWait?.();
 		const reset = Number(response?.headers.get("X-RateLimit-Reset-In")) || 5;
 		await sleep(response?.status === 429 ? reset + 1 : 2 ** attempt);
@@ -243,7 +243,9 @@ export async function load(name, onProgress, full = false) {
 	const cached = full ? undefined : await readCache("users", key);
 	if (!cached) overview(name); // schon mal anfragen, damit die Vorschau schnell da ist
 	try {
-		const { count: serverCount } = await get(`user/${encodeURIComponent(name)}/listen-count`);
+		// Diese kleine Abfrage hängt bei ListenBrainz manchmal fast eine Minute. Darum nicht so lange warten,
+		// und wer schon Daten gespeichert hat, sieht dann gleich die
+		const { count: serverCount } = await get(`user/${encodeURIComponent(name)}/listen-count`, () => onProgress?.(cached?.rows.length ?? 0, cached?.serverCount ?? 0, true), 15_000, cached ? 1 : 6);
 		const save = async (rows) => {
 			await writeCache("users", key, { rows, serverCount });
 			if (!cached) await dropPart(key);
