@@ -6,10 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=33";
-import { heap, reachOf } from "./sand.js?v=33";
-import { write } from "./waves.js?v=33";
-import { cue, tap, wind } from "./sound.js?v=33";
+import { mass } from "./buddies.js?v=34";
+import { heap, reachOf } from "./sand.js?v=34";
+import { write } from "./waves.js?v=34";
+import { cue, tap, wind } from "./sound.js?v=34";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -800,7 +800,7 @@ function herd(dt) {
 	if (performance.now() - mouse.at < 100 && x.some((px, i) => Math.hypot(px - mouse.x, y[i] - scrollY - mouse.y) < 90)) tap("swarm"); // der Zeiger fährt in den Schwarm
 	// je schneller der sichtbare Teil fliegt, desto deutlicher rauscht er
 	const fast = x.reduce((sum, px, i) => sum + (px > 0 && px < root.clientWidth && y[i] > scrollY && y[i] < scrollY + innerHeight ? Math.hypot(vx[i], vy[i]) : 0), 0) / n;
-	wind(clamp((fast - 60) / 600, 0, 1));
+	wind(clamp((fast - 150) / 900, 0, 1));
 	for (let i = 0, o = 0; i < n; i++, o += WIDTH) {
 		d[o + 2] = x[i];
 		d[o + 3] = y[i];

@@ -72,7 +72,7 @@ export function cue(name, wait = 0) {
 // Ein einzelner Tupfer, für alles, was der Zeiger anstößt
 export function tap(name, pitch, strength) {
 	const now = performance.now();
-	if (now - (last[name] ?? -GAP) < GAP || voices >= MAX_VOICES || !ready()) return false;
+	if (now - (last[name] ?? -GAP) < GAP || !ready() || voices >= MAX_VOICES) return false;
 	last[name] = now;
 	voices++;
 	voice(SOUNDS[name][0][3], ctx.currentTime + 0.01, pitch, strength).onended = () => voices--;
@@ -94,13 +94,13 @@ export function swish() {
 	const { source, filter, env } = hiss();
 	const at = ctx.currentTime + 0.01;
 	filter.frequency.setValueAtTime(200, at);
-	filter.frequency.exponentialRampToValueAtTime(1100, at + 0.14);
-	filter.frequency.exponentialRampToValueAtTime(300, at + 0.34);
+	filter.frequency.exponentialRampToValueAtTime(800, at + 0.45);
+	filter.frequency.exponentialRampToValueAtTime(220, at + 0.95);
 	env.gain.setValueAtTime(0, at);
-	env.gain.linearRampToValueAtTime(0.5, at + 0.11);
-	env.gain.linearRampToValueAtTime(0, at + 0.34);
+	env.gain.linearRampToValueAtTime(0.28, at + 0.38);
+	env.gain.linearRampToValueAtTime(0, at + 0.95);
 	source.start(at, Math.random() * 0.5);
-	source.stop(at + 0.36);
+	source.stop(at + 0.97);
 }
 
 // Dauerrauschen des Begleitschwarms, speed 0 (still) bis 1 (schnell). Ohne neue Meldung verklingt es.
@@ -113,9 +113,9 @@ export function wind(speed) {
 	const { filter, env } = breeze;
 	const t = ctx.currentTime;
 	env.gain.cancelScheduledValues(t);
-	env.gain.setTargetAtTime(0.45 * speed ** 1.3, t, 0.15);
+	env.gain.setTargetAtTime(0.07 * speed ** 1.3, t, 0.25);
 	env.gain.setTargetAtTime(0, t + 0.2, 0.3);
-	filter.frequency.setTargetAtTime(180 + 700 * speed, t, 0.2);
+	filter.frequency.setTargetAtTime(150 + 400 * speed, t, 0.2);
 }
 
 if (globalThis.document) {
@@ -123,9 +123,23 @@ if (globalThis.document) {
 		on = localStorage.getItem("ton") !== "0";
 	} catch {}
 	const button = document.getElementById("sound");
-	const label = () => (button.textContent = on ? "Sound on" : "Sound off");
+	// Ton gibt es erst nach einem Klick oder Tipp. Bis dahin steht der Knopf auf „off“, und der erste Druck darauf schaltet ein statt aus
+	let started = false;
+	const label = () => (button.textContent = on && started ? "Sound on" : "Sound off");
+	const start = (e) => {
+		if (started || e.target === button || !ready()) return;
+		started = true;
+		label();
+	};
+	for (const type of ["pointerup", "keydown", "click"]) addEventListener(type, start, true);
 	label();
 	button.addEventListener("click", () => {
+		if (on && !started) {
+			started = true;
+			label();
+			return void tap("tab");
+		}
+		started = true;
 		on = !on;
 		try {
 			localStorage.setItem("ton", on ? "1" : "0");
@@ -143,7 +157,7 @@ if (globalThis.document) {
 		const next = e.pointerType === "mouse" ? e.target.closest?.("a, button, summary, option, select, [role=option]") : null;
 		const now = performance.now();
 		if (next && next !== over && now - scrolled > 150) { // nicht, wenn nur die Seite unter der Maus durchläuft
-			if (now - hovered > 1500) step = 0; // nach einer Pause wieder von unten
+			if (now - hovered > 800) step = 0; // nach einer Pause wieder von unten
 			if (tap("hover", SCALE[step])) [step, hovered] = [Math.min(step + 1, SCALE.length - 1), now];
 		}
 		over = next;
