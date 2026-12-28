@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=23";
-import { RIM, clash, playInView } from "./clash.js?v=23";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=23";
-import { clearCache, load, overview, playingNow } from "./data.js?v=23";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=23";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=23";
-import { flow } from "./count.js?v=23";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=23";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=23";
-import { recapData, recapDialog } from "./recap.js?v=23";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf } from "./waves.js?v=23";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=24";
+import { RIM, clash, playInView } from "./clash.js?v=24";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=24";
+import { clearCache, load, overview, playingNow } from "./data.js?v=24";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=24";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=24";
+import { flow } from "./count.js?v=24";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=24";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=24";
+import { recapData, recapDialog } from "./recap.js?v=24";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=24";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=23";
+} from "./stats.js?v=24";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -699,7 +699,7 @@ const legend = (people) => h("div", { className: "values" }, people.map((p) => h
 
 // Verläufe mehrerer Personen übereinander, eine Linie pro Person. Als Anteil an den eigenen Streams
 // bleibt auch die Linie sichtbar, die neben einer viel aktiveren Person ganz unten läge.
-function trends(id, title, people, range) {
+function trends(id, title, people, range, hint) {
 	const body = h("div");
 	const draw = (relative) => {
 		const value = (p, b) => (relative ? ((p.series[b] ?? 0) / Math.max(1, p.total)) * 100 : p.series[b] ?? 0);
@@ -727,7 +727,7 @@ function trends(id, title, people, range) {
 			() => [["", ...people.map((p) => p.name)], ...range.filter((b) => people.some((p) => p.series[b])).reverse()
 				.map((b) => [bucketName(b), ...people.map((p) => text(p, b))])], relative ? "%" : ""));
 	};
-	const box = section(id, title, legend(people), body);
+	const box = section(id, title, legend(people), body, hint);
 	box.firstChild.append(switcher("Lines show", [["Streams", "Number of streams", false], ["Share of own streams", "Share of each person’s own streams in this time range", true]], draw));
 	return box;
 }
@@ -1423,13 +1423,22 @@ function openRecap(name) {
 	});
 }
 
+// Monate der Verläufe: bei „All time“ erst, seit regelmäßig gehört wird; im Vergleich ab der Person, bei der das am frühesten war
+function steady(people, v) {
+	const active = people.filter((p) => p.total);
+	if (v.zeit || v.bucket !== month || !active.length) return { range: v.range };
+	const start = Math.min(...active.map((p) => steadyFrom(valuesOf(p.series, v.range))));
+	return { range: v.range.slice(start), hint: start > 0 && h("p", { className: "note", textContent: `Starts in ${bucketName(v.range[start])}. There are only a few streams before that.` }) };
+}
+
 // Streams über die Zeit: bei Monaten lassen sich stattdessen die letzten 30 Tage zeigen
 function timeline(p, v) {
 	const perDay = v.bucket === day;
+	const { range, hint } = steady([p], v);
 	const year = p.since ? buckets(p.since, Date.now() / 1000, month).slice(-12) : [];
 	const views = [
-		p.total > 0 && [perDay ? "Per day" : "Per month", perDay ? "Streams per day" : "Streams per month", chart(p.series, v.range)],
-		!perDay && year[0] !== v.range[0] && ["Last year", "Streams per month, last 12 months", chart(Object.fromEntries(valuesOf(lastYear(p.name).series, year).map((n, i) => [year[i], n])), year)],
+		p.total > 0 && [perDay ? "Per day" : "Per month", perDay ? "Streams per day" : "Streams per month", h("div", {}, chart(p.series, range), hint)],
+		!perDay && year[0] !== range[0] && ["Last year", "Streams per month, last 12 months", chart(Object.fromEntries(valuesOf(lastYear(p.name).series, year).map((n, i) => [year[i], n])), year)],
 		!perDay && p.since && ["Last 30 days", "Streams per day, last 30 days", dayChart(30, lastYear(p.name).series, p.since)],
 	].filter((view) => view && view[2]);
 	if (!views.length) return null;
@@ -1734,13 +1743,14 @@ function compare(people, names, v) {
 	};
 	const row = (label, cell) => h("tr", {}, h("th", { scope: "row", textContent: label }), people.map((p) => h("td", {}, cell(p))));
 
+	const { range, hint } = steady(people, v);
 	const content = [
 		leaderboard(people, people.map((p) => ({ ms: p.ms, count: p.total, guessed: p.guessed }))),
 		section("match", "Match", h("div", { className: "pair" },
 			match(people, overlap(artists, people.map((p) => p.topArtists)), "artists", artists, (a) => navLink(href(names, { artist: a.name }), {}, a.name)),
 			match(people, overlap(songs, people.map((p) => p.topSongs)), "tracks", songs, (s) => navLink(href(names, { title: s.title, artist: s.artist }), {}, s.title))),
 		h("p", { className: "note", textContent: "Each bar is everything one person played. Where the bars overlap, those streams go to the same artists or tracks. At 100% everyone plays the same things equally often." })),
-		people.some((p) => p.total) && trends(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", people, v.range),
+		people.some((p) => p.total) && trends(v.bucket === day ? "days" : "months", v.bucket === day ? "Streams per day" : "Streams per month", people, range, hint),
 		asPair(people) ? h("div", { className: "pair" }, clocks(people), weekdays(people)) : [clocks(people), weekdays(people)],
 		section("in-common", "In common",
 			!artists.length && !songs.length && !albums.length && h("p", { textContent: "Nothing yet." }),

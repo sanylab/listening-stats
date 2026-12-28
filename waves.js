@@ -1,6 +1,6 @@
 // Bilder aus dem Hörverlauf: der Fluss (viele Songs übereinander, je breiter, desto öfter gehört) und das Ersatz-Cover
 // (Name und Verlauf auf einer Farbe). colors = [dunkel, kräftig, hell]
-import { contrast, css, rgb } from "./art.js?v=23";
+import { contrast, css, rgb } from "./art.js?v=24";
 
 const FONT = 'Gabarito, "Segoe UI", system-ui, sans-serif';
 const sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -17,6 +17,14 @@ export function history(series, range) {
 export function firstOf(totals) {
 	const limit = Math.max(...totals) * 0.02;
 	return Math.max(0, totals.findIndex((n) => n > limit) - 1);
+}
+
+// Ab wann regelmäßig gehört wurde: der erste von drei Monaten in Folge mit je mindestens 10 % des drittstärksten
+// (so verschieben ein, zwei extreme Monate nichts). Gibt es das nicht, der erste Monat mit Streams.
+export function steadyFrom(totals) {
+	const limit = Math.max(1, ([...totals].sort((a, b) => b - a)[2] ?? 0) * 0.1);
+	const start = totals.findIndex((_, i) => i + 3 <= totals.length && totals.slice(i, i + 3).every((n) => n >= limit));
+	return Math.max(0, start < 0 ? totals.findIndex(Boolean) : start);
 }
 
 // Mehrere Verläufe als Schichten, sortiert nach ihrem Höhepunkt; first = der erste der Liste
