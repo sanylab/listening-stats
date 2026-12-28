@@ -6,10 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=31";
-import { heap, reachOf } from "./sand.js?v=31";
-import { write } from "./waves.js?v=31";
-import { cue, tap } from "./sound.js?v=31";
+import { mass } from "./buddies.js?v=32";
+import { heap, reachOf } from "./sand.js?v=32";
+import { write } from "./waves.js?v=32";
+import { cue, tap } from "./sound.js?v=32";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -402,6 +402,7 @@ function fade(p) {
 // --- Verteilen -----------------------------------------------------------------
 
 const all = new Map(); // el -> Form
+const done = new Set(); // was schon einmal eingeflogen ist, liegt danach gleich an seinem Platz, auch wenn die Seite neu gebaut wird
 const near = new Set(); // Formen im Bild oder kurz davor
 let per = 1; // so viele Streams ist ein Punkt, überall auf der Seite
 // Rund und so klein, dass der Zeitraum nicht mehr als MOST Punkte ergibt. Kalender und Serien reichen über ihn hinaus und dürfen doppelt so voll sein
@@ -523,6 +524,11 @@ function lay(shape) {
 	if (kind === "load") el.dots.n = progress.get(el.dots.name)?.total || 5000; // bis die Anzahl bekannt ist
 	const box = el.getBoundingClientRect();
 	if (kind === "dune") return pour(shape, box);
+	if (kind !== "load") {
+		const part = el.closest("section, .hero");
+		shape.key = `${location.hash} ${kind} ${part?.id} ${part && [...part.querySelectorAll(".dots")].indexOf(el)}`;
+		shape.begun ||= done.has(shape.key);
+	}
 	if (!(el.dots.n > 0) || !box.width || (/river|load/.test(kind) && !el.shape)) return;
 	goals = [];
 	forms[kind](el.dots, kind === "meet" ? el.dots.n * (lite ? 300 : 700) : Math.max(1, Math.round(el.dots.n / per)), box, el, shape);
@@ -713,10 +719,11 @@ function begin(shape, wait) {
 	if (p.goals) {
 		arrive(p, wait);
 		if (p.hands) cue("tick", wait + LEAD);
-		else if (p.kind !== "load") cue("dot", wait + 0.3);
+		else if (p.kind !== "load") cue("dot", wait + 0.75 * LEAD); // erst, wenn die ersten ankommen
 		load(p);
 	}
-	if (p.sand) cue("grain", wait);
+	if (p.sand) cue("grain", wait + 1); // beim Aufprall
+	if (shape.key) done.add(shape.key);
 	shape.begun = true;
 }
 // --- Bewegung ------------------------------------------------------------------
@@ -791,6 +798,7 @@ function dress() {
 function herd(dt) {
 	const { d, n, mass: { x, y, vx, vy, deep } } = buddies;
 	buddies.mass.step(dt, { width: root.clientWidth, height: innerHeight, scroll: scrollY, mouse });
+	if (performance.now() - mouse.at < 100 && x.some((px, i) => Math.hypot(px - mouse.x, y[i] - scrollY - mouse.y) < 90)) tap("swarm"); // der Zeiger fährt in den Schwarm
 	for (let i = 0, o = 0; i < n; i++, o += WIDTH) {
 		d[o + 2] = x[i];
 		d[o + 3] = y[i];

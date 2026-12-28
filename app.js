@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=31";
-import { RIM, clash, playInView } from "./clash.js?v=31";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=31";
-import { clearCache, load, overview, playingNow } from "./data.js?v=31";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=31";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=31";
-import { flow } from "./count.js?v=31";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=31";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=31";
-import { recapData, recapDialog } from "./recap.js?v=31";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=31";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=32";
+import { RIM, clash, playInView } from "./clash.js?v=32";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=32";
+import { clearCache, load, overview, playingNow } from "./data.js?v=32";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=32";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=32";
+import { flow } from "./count.js?v=32";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=32";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=32";
+import { recapData, recapDialog } from "./recap.js?v=32";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=32";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=31";
+} from "./stats.js?v=32";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists

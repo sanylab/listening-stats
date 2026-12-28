@@ -2,10 +2,13 @@
 // Ton ist an, sobald der Besucher einmal geklickt oder getippt hat (vorher erlaubt der Browser keinen), abschaltbar oben.
 // Klang = [Art ('t' Ton, 'n' Rauschen), Frequenz von, bis, Dauer s, Pegel]. Ereignis = Gruppen [Anzahl, Start s, Zeitraum s, Klang]
 export const SOUNDS = {
-	dot: [[70, 0, 2.6, ["t", 200, 420, 0.06, 0.22]]], // Einflug der Punkte
-	kick: [[7, 0, 0.35, ["t", 130, 190, 0.1, 0.35]]], // Punkte wegstoßen (mit der Maus einzeln, siehe tap)
-	grain: [[50, 0, 1.1, ["n", 350, 800, 0.05, 0.6]], [4, 0.5, 0.5, ["t", 70, 95, 0.22, 0.6]]], // Sandwurf
-	tick: [[12, 0, 1.4, ["t", 240, 240, 0.045, 0.35]]], // Zeiger der Uhr
+	// Alles mit Punkten ist leise, weil es ständig passiert, damit Klicks auffallen
+	dot: [[40, 0, 2, ["t", 200, 420, 0.06, 0.09]]], // Ankunft der Punkte
+	kick: [[5, 0, 0.35, ["t", 85, 120, 0.11, 0.14]]], // Punkte wegstoßen: dumpf (mit der Maus einzeln, siehe tap)
+	swarm: [[1, 0, 0, ["t", 100, 150, 0.09, 0.1]]], // Maus im Begleitschwarm
+	grain: [[40, 0, 1.1, ["n", 250, 600, 0.05, 0.25]], [3, 0.5, 0.5, ["t", 70, 95, 0.22, 0.25]]], // Sandwurf
+	tick: [[12, 0, 1.4, ["t", 240, 240, 0.045, 0.2]]], // Zeiger der Uhr
+	hover: [[1, 0, 0, ["t", 210, 210, 0.07, 0.14]]], // Maus über Links, Songs, Reitern
 	tab: [[1, 0, 0, ["t", 165, 165, 0.12, 0.35]]], // Klick
 };
 const VOLUME = 0.17; // wie in der Hörprobe
@@ -92,5 +95,13 @@ if (globalThis.document) {
 	});
 	addEventListener("click", (e) => e.target !== button && e.target.closest?.("a, button, summary, [role=option]") && tap("tab"), true);
 	addEventListener("change", () => tap("tab"), true);
+	addEventListener("pointerdown", (e) => e.target.closest?.("select") && tap("tab"), true); // ein Menü öffnet ohne "click"
+	let [over, scrolled] = [null, -999];
+	addEventListener("scroll", () => (scrolled = performance.now()), { passive: true, capture: true });
+	addEventListener("pointerover", (e) => {
+		const next = e.pointerType === "mouse" ? e.target.closest?.("a, button, summary, select, [role=option]") : null;
+		if (next && next !== over && performance.now() - scrolled > 150) tap("hover"); // nicht, wenn nur die Seite unter der Maus durchläuft
+		over = next;
+	}, true);
 	document.addEventListener("visibilitychange", () => document.hidden && ctx?.suspend());
 }

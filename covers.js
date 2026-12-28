@@ -1,8 +1,8 @@
 // Cover: zuerst über die Deezer-Suche, dann aus dem Cover Art Archive (Angabe von ListenBrainz), zuletzt über die iTunes-Suche
 // (alle kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Das Genre kommt immer von iTunes.
 
-import { readCache, writeCache } from "./data.js?v=31";
-import { norm, normTitle, splitArtists } from "./stats.js?v=31";
+import { readCache, writeCache } from "./data.js?v=32";
+import { norm, normTitle, splitArtists } from "./stats.js?v=32";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
