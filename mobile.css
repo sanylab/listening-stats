@@ -226,7 +226,9 @@ footer { margin-top: 72px; }
 	header[popover] #people { grid-template-columns: 1fr 1fr; }
 }
 /* Kalender: drei Monate nebeneinander, seitlich gewischt wechselt das Jahr */
-.calendar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px; touch-action: pan-y pinch-zoom; }
+.calendar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px; }
+.swipe, .swipe .plot { touch-action: pan-y pinch-zoom; }
 .month { gap: 2px; }
 .year { justify-content: space-between; }
+.pages .year { flex: 1 0 100%; }
 @media (max-height: 500px) { .calendar { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

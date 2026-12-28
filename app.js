@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=25";
-import { RIM, clash, playInView } from "./clash.js?v=25";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=25";
-import { clearCache, load, overview, playingNow } from "./data.js?v=25";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=25";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=25";
-import { flow } from "./count.js?v=25";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=25";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=25";
-import { recapData, recapDialog } from "./recap.js?v=25";
-import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=25";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=26";
+import { RIM, clash, playInView } from "./clash.js?v=26";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=26";
+import { clearCache, load, overview, playingNow } from "./data.js?v=26";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=26";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=26";
+import { flow } from "./count.js?v=26";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=26";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=26";
+import { recapData, recapDialog } from "./recap.js?v=26";
+import { drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=26";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=25";
+} from "./stats.js?v=26";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -781,12 +781,77 @@ function dayChart(n, series, since, others = [series]) {
 	const days = buckets(daysAgo(n - 1), Date.now() / 1000, day);
 	return days.some((b) => series[b]) && chart(series, days.filter((b) => b >= day(since)), Math.max(1, ...others.flatMap((s) => days.map((b) => s[b] ?? 0))));
 }
-// Für Song-, Album- und Artist-Seiten; entry = im gewählten Zeitraum, last = letzter Stream überhaupt
-function dayCharts(series, since, others, entry, last) {
-	const charts = [["Last 30 days", 30], ["Last 12 months", 365]].filter(([, n]) => n < 31 || since < daysAgo(29))
-		.map(([label, n]) => [label, dayChart(n, series, since, others)]).filter(([, el]) => el);
-	return charts.length ? section("", "Streams per day", charts.map(([label, el]) => [h("h3", { textContent: label }), el]))
-		: last > entry.last && h("p", { className: "note", textContent: `Last streamed on ${date(last)}.` }); // sonst steht es schon in den Kennzahlen
+// Für Song-, Album- und Artist-Seiten: letzte 30 Tage, darunter ein Jahr zum Blättern (nur Jahre mit Streams) oder alles
+// in Monaten. series = ganze Historie in Tagen, others = dasselbe von allen Personen, für einen gemeinsamen Maßstab
+function streamCharts(name, series, since, others, v) {
+	const recent = dayChart(30, series, since, others);
+	const parts = [recent && [h("h3", { textContent: "Last 30 days" }), recent]];
+	if (since < daysAgo(29)) {
+		const latest = "Last 12 months";
+		const lately = buckets(daysAgo(364), Date.now() / 1000, day);
+		const years = [...new Set(Object.keys(series).map((b) => b.slice(0, 4)))].sort();
+		const pages = [...years.filter((y) => Number(y) < new Date().getFullYear()), ...(lately.some((b) => series[b]) ? [latest] : [])]; // das laufende Jahr steckt in den 12 Monaten
+		const wanted = pages.indexOf(String(new Date(Math.min(Date.now(), v.to * 1000 - 1)).getFullYear()));
+		const scaled = (own, range, all) => chart(own, range, Math.max(1, ...all.flatMap((s) => range.map((b) => s[b] ?? 0))));
+		const [pick, byYear] = pager(pages, wanted < 0 ? pages.length - 1 : wanted, (page, turn) => {
+			const days = page === latest ? lately : yearDays(page);
+			return [swipe(scaled(series, days.filter((b) => b >= day(since)), others), turn)];
+		});
+
+		const span = reaching(wholeSpan(name), series);
+		const range = span.slice(valuesOf(series, span).findIndex(Boolean));
+		const monthly = (s) => Object.fromEntries(valuesOf(s, range).map((n, i) => [range[i], n]));
+		const all = () => h("div", {}, scaled(monthly(series), range, others.map(monthly)), Object.keys(series).some((b) => b.slice(0, 7) < range[0]) && startNote(range[0]));
+		const box = h("div");
+		const row = h("div", { className: "pages" }, pick);
+		row.append(switcher("Shown", [["By year", "Streams per day, one year at a time", true], ["All time", "Streams per month", false]], (paged) => {
+			pick.hidden = !paged;
+			box.replaceChildren(paged ? byYear : all());
+		}));
+		parts.push([row, box]);
+	}
+	return section("", "Streams over time", parts);
+}
+
+const yearDays = (year) => buckets(new Date(year, 0, 1) / 1000, new Date(year, 11, 31, 12) / 1000, day);
+
+// Blättern mit Pfeilen: [Zeile mit den Pfeilen, Inhalt]. draw(Seite, turn) liefert den Inhalt, los geht es bei pages[at]
+function pager(pages, at, draw) {
+	const box = h("div", { ariaLive: "off" }); // vorgelesen wird nur die Jahreszahl
+	const shown = h("b", { ariaLive: "polite" });
+	const turn = (by) => {
+		if (!(at + by in pages)) return;
+		at += by;
+		fill();
+	};
+	const arrow = (by, text, name) => h("button", { textContent: text, ariaLabel: name, onclick: () => turn(by) });
+	const [back, on] = [arrow(-1, "←", "Previous year"), arrow(1, "→", "Next year")];
+	const fill = () => {
+		const open = box.querySelector("details")?.open;
+		const held = document.activeElement;
+		shown.textContent = pages[at];
+		back.disabled = at === 0;
+		on.disabled = at === pages.length - 1;
+		if (held?.disabled) (held === back ? on : back).focus(); // sonst verliert die Tastatur am Rand ihren Platz
+		tipOff();
+		box.replaceChildren(...draw(pages[at], turn));
+		box.querySelector("details").open = open;
+	};
+	fill();
+	return [h("div", { className: "year", role: "group", ariaLabel: "Year" }, back, shown, on), box];
+}
+
+// Mit dem Finger zur Seite gewischt: nächstes oder voriges Jahr. Senkrechtes scrollt weiter die Seite, siehe touch-action
+function swipe(el, turn) {
+	let from;
+	el.classList.add("swipe");
+	el.addEventListener("pointerdown", (e) => { from = e.pointerType === "touch" && e.isPrimary ? [e.clientX, e.clientY] : undefined; });
+	el.addEventListener("pointerup", (e) => {
+		if (!from || !e.isPrimary) return;
+		const [x, y] = [e.clientX - from[0], e.clientY - from[1]];
+		if (Math.abs(x) > 45 && Math.abs(x) > 2 * Math.abs(y)) turn(x < 0 ? 1 : -1);
+	});
+	return el;
 }
 
 // Kalender: ein Jahr als zwölf Monatsblätter, ein Kästchen pro Tag (Montag links), je kräftiger, desto mehr Streams.
@@ -797,32 +862,11 @@ function calendar(p, v) {
 	if (!heard.length) return null;
 	const [oldest, newest] = [heard[0], heard.at(-1)].map((b) => Number(b.slice(0, 4)));
 	const wanted = new Date(Math.min(Date.now(), v.to * 1000 - 1)).getFullYear();
-	let year = Math.min(newest, Math.max(oldest, wanted));
-	const box = h("div", { ariaLive: "off" }); // vorgelesen wird nur die Jahreszahl
-	const shown = h("b", { ariaLive: "polite" });
-	const turn = (by) => {
-		if (year + by < oldest || year + by > newest) return;
-		year += by;
-		fill();
-	};
-	const arrow = (by, text, name) => h("button", { textContent: text, ariaLabel: name, onclick: () => turn(by) });
-	const [back, on] = [arrow(-1, "←", "Previous year"), arrow(1, "→", "Next year")];
-	const fill = () => {
-		const open = box.querySelector("details")?.open;
-		const held = document.activeElement;
-		shown.textContent = year;
-		back.disabled = year === oldest;
-		on.disabled = year === newest;
-		if (held?.disabled) (held === back ? on : back).focus(); // sonst verliert die Tastatur am Rand ihren Platz
-		tipOff();
-		box.replaceChildren(...yearSheets(p.name, year, series, turn));
-		box.querySelector("details").open = open;
-	};
-	fill();
-	return section("calendar", "Calendar", h("div", { className: "year", role: "group", ariaLabel: "Year" }, back, shown, on), box);
+	const years = Array.from({ length: newest - oldest + 1 }, (_, i) => oldest + i);
+	return section("calendar", "Calendar", pager(years, Math.min(newest, Math.max(oldest, wanted)) - oldest, (year, turn) => yearSheets(p.name, year, series, turn)));
 }
 function yearSheets(name, year, series, turn) {
-	const days = buckets(new Date(year, 0, 1) / 1000, new Date(year, 11, 31, 12) / 1000, day);
+	const days = yearDays(year);
 	const today = day(Date.now() / 1000);
 	const sorted = days.map((b) => series[b]).filter(Boolean).sort((a, b) => a - b);
 	// Stufen nach Vierteln der gehörten Tage, sonst macht ein einzelner Rekordtag alle anderen blass
@@ -850,14 +894,7 @@ function yearSheets(name, year, series, turn) {
 	grid.addEventListener("pointermove", point);
 	grid.addEventListener("pointerdown", point);
 	onLeave(grid, tipOff);
-	// Mit dem Finger zur Seite gewischt: nächstes oder voriges Jahr. Senkrechtes scrollt weiter die Seite, siehe touch-action
-	let from;
-	grid.addEventListener("pointerdown", (e) => { from = e.pointerType === "touch" && e.isPrimary ? [e.clientX, e.clientY] : undefined; });
-	grid.addEventListener("pointerup", (e) => {
-		if (!from || !e.isPrimary) return;
-		const [x, y] = [e.clientX - from[0], e.clientY - from[1]];
-		if (Math.abs(x) > 45 && Math.abs(x) > 2 * Math.abs(y)) turn(x < 0 ? 1 : -1);
-	});
+	swipe(grid, turn);
 	const legend = h("p", { className: "legend" }, "Streams per day",
 		[0, ...steps].map((n) => h("span", {}, square(n), n ? `${num(n)}+` : "0")));
 	return [grid, legend, table(() => days.filter((b) => series[b]).reverse().map((b) => [bucketName(b), num(series[b])]))];
@@ -1443,8 +1480,9 @@ function steady(people, v) {
 	const active = people.filter((p) => p.total);
 	if (v.zeit || v.bucket !== month || !active.length) return { range: v.range };
 	const start = Math.min(...active.map((p) => steadyFrom(valuesOf(p.series, v.range))));
-	return { range: v.range.slice(start), hint: start > 0 && h("p", { className: "note", textContent: `Starts in ${bucketName(v.range[start])}. There are only a few streams before that.` }) };
+	return { range: v.range.slice(start), hint: start > 0 && startNote(v.range[start]) };
 }
+const startNote = (b) => h("p", { className: "note", textContent: `Starts in ${bucketName(b)}. There are only a few streams before that.` });
 
 // Streams über die Zeit: bei Monaten lassen sich stattdessen die letzten 30 Tage zeigen
 function timeline(p, v) {
@@ -1555,7 +1593,7 @@ async function preview(name, total, alive, grow) {
 
 function songPage(people, song, names, v) {
 	const hits = people.map((p) => findSong(p, song.title, song.artist));
-	const recent = people.map((p) => findSong(lastYear(p.name), song.title, song.artist)?.series ?? {});
+	const whole = people.map((p) => findSong(allTime(p.name), song.title, song.artist)?.series ?? {});
 	const known = hits.find(Boolean);
 	const title = known?.title ?? song.title;
 	const artist = known?.artist ?? song.artist;
@@ -1579,7 +1617,7 @@ function songPage(people, song, names, v) {
 					[date(hit.first), "first streamed"],
 					[date(hit.last), "last streamed"],
 				]),
-				dayCharts(recent[i], p.since, recent, hit, findSong(allTime(p.name), song.title, song.artist).last),
+				streamCharts(p.name, whole[i], p.since, whole, v),
 				h("button", {
 					className: "plain",
 					textContent: people.length > 1 ? `Don’t count for ${p.name}` : "Don’t count this track",
@@ -1611,7 +1649,7 @@ function sharedSongs(people, wanted) {
 
 function albumPage(people, target, names, v) {
 	const hits = people.map((p) => findAlbum(p, target.album, target.artist));
-	const recent = people.map((p) => findAlbum(lastYear(p.name), target.album, target.artist)?.series ?? {});
+	const whole = people.map((p) => findAlbum(allTime(p.name), target.album, target.artist)?.series ?? {});
 	const known = hits.find(Boolean);
 	const title = known?.title ?? target.album;
 	const artist = known?.artist ?? target.artist;
@@ -1636,7 +1674,7 @@ function albumPage(people, target, names, v) {
 						[date(hit.last), "last streamed"],
 					]),
 					trackRanking(names, songs),
-					dayCharts(recent[i], p.since, recent, hit, findAlbum(allTime(p.name), target.album, target.artist).last),
+					streamCharts(p.name, whole[i], p.since, whole, v),
 				];
 			});
 		}),
@@ -1649,7 +1687,7 @@ function albumPage(people, target, names, v) {
 function artistPage(people, target, names, v) {
 	const key = splitArtists(target.artist)[0];
 	const entries = people.map((p) => p.artists.get(key));
-	const recent = people.map((p) => lastYear(p.name).artists.get(key)?.series ?? {});
+	const whole = people.map((p) => allTime(p.name).artists.get(key)?.series ?? {});
 	const owner = entries.findIndex(Boolean);
 	const name = entries[owner]?.name ?? target.artist;
 
@@ -1670,7 +1708,7 @@ function artistPage(people, target, names, v) {
 				]),
 				trackRanking(names, p.topSongs.filter((s) => s.artists.has(key))),
 				albumRanking(p, names, p.topAlbums.filter((a) => a.artists.has(key))),
-				dayCharts(recent[i], p.since, recent, entry, allTime(p.name).artists.get(key).last),
+				streamCharts(p.name, whole[i], p.since, whole, v),
 			]);
 		}),
 		people.length < 2 && friendsHint(),

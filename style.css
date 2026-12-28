@@ -253,6 +253,10 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .year { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
 .year b { min-width: 3.2em; text-align: center; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .year button { min-width: 44px; min-height: 44px; padding: 0; }
+.pages { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 48px 0 20px; }
+.pages .year { margin: 0; }
+.pages .year[hidden] { display: none; }
+.pages .year b { min-width: 7.6em; font-size: 20px; }
 .year button:disabled { opacity: 0.3; cursor: default; }
 .calendar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 32px 36px; color: var(--muted); }
 .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; align-content: start; }
