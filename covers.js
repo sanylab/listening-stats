@@ -1,8 +1,8 @@
 // Cover: zuerst über die Deezer-Suche, dann aus dem Cover Art Archive (Angabe von ListenBrainz), zuletzt über die iTunes-Suche
 // (alle kostenlos, ohne Schlüssel). Ohne Treffer bleibt der Platzhalter. Das Genre kommt immer von iTunes.
 
-import { readCache, writeCache } from "./data.js?v=40";
-import { norm, normTitle, splitArtists } from "./stats.js?v=40";
+import { readCache, writeCache } from "./data.js?v=41";
+import { norm, normTitle, splitArtists } from "./stats.js?v=41";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,10 +63,11 @@ async function askDeezer(path, q) {
 	frame ??= new Promise((resolve) => {
 		const el = document.createElement("iframe");
 		el.setAttribute("sandbox", "allow-scripts");
+		el.credentialless = true; // Deezer bekommt keine Cookies aus dem Browser mit (wirkt in Chrome und Edge)
 		el.hidden = true;
 		el.src = "deezer.html";
 		el.onload = () => resolve(el.contentWindow);
-		addEventListener("message", ({ source, data }) => source === el.contentWindow && answers.get(data.id)?.(data.answer));
+		addEventListener("message", ({ source, data }) => source === el.contentWindow && answers.get(data?.id)?.(data.answer));
 		document.body.append(el);
 	});
 	const target = await frame;

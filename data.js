@@ -51,6 +51,10 @@ async function get(path, onWait, timeout = 60_000, tries = 6) {
 // Derselbe Play: nur Zeit, Artist, Titel und ID. Cover-Angaben können bei ListenBrainz später dazukommen.
 const rowKey = (row) => row.slice(0, 4).join("\n");
 
+// Fremder Text: kein Text wird leer, Überlanges gekürzt (bremst sonst die Suche aus), halbe Zeichen ersetzt
+// (an einem halben Emoji scheitert encodeURIComponent und damit die ganze Seite)
+export const clean = (value) => (typeof value === "string" ? value.slice(0, 500).replace(/\p{Surrogate}/gu, "\uFFFD") : "");
+
 export function toRow({ listened_at, recording_msid, track_metadata: meta = {} }) {
 	const info = meta.additional_info ?? {};
 	const map = meta.mbid_mapping ?? {};
@@ -61,12 +65,12 @@ export function toRow({ listened_at, recording_msid, track_metadata: meta = {} }
 	);
 	return [
 		listened_at,
-		meta.artist_name ?? "",
-		meta.track_name ?? "",
-		recording_msid ?? "",
+		clean(meta.artist_name),
+		clean(meta.track_name),
+		clean(recording_msid),
 		Number.isFinite(ms) && ms > 0 ? ms : 0,
-		meta.release_name ?? "",
-		map.caa_id && map.caa_release_mbid ? `${map.caa_release_mbid}/${map.caa_id}` : "",
+		clean(meta.release_name),
+		map.caa_id && map.caa_release_mbid ? clean(`${map.caa_release_mbid}/${map.caa_id}`) : "",
 	];
 }
 
@@ -102,10 +106,12 @@ export async function fetchListens(name, until, onProgress, part, onSave) {
 			free++;
 		}
 		todo.delete(piece);
-		if (!page.listens.length) return;
+		// ohne brauchbaren Zeitpunkt lässt sich ein Play nirgends einordnen
+		const listens = page.listens.filter((l) => l.listened_at > 0 && l.listened_at < 1e11);
+		if (!listens.length) return;
 		let oldest = Infinity;
 		let newest = 0;
-		for (const listen of page.listens) {
+		for (const listen of listens) {
 			const time = listen.listened_at;
 			oldest = Math.min(oldest, time);
 			newest = Math.max(newest, time);

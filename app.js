@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=40";
-import { RIM, clash, playInView } from "./clash.js?v=40";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=40";
-import { clearCache, load, overview, playingNow } from "./data.js?v=40";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=40";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=40";
-import { flow } from "./count.js?v=40";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=40";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=40";
-import { recapData, recapDialog } from "./recap.js?v=40";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=40";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=41";
+import { RIM, clash, playInView } from "./clash.js?v=41";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=41";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=41";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=41";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=41";
+import { flow } from "./count.js?v=41";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=41";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=41";
+import { recapData, recapDialog } from "./recap.js?v=41";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=41";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=40";
+} from "./stats.js?v=41";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -71,7 +71,7 @@ const remember = (key, value) => {
 	}
 };
 
-const turn = Number(stored("palette") ?? Math.floor(Math.random() * 6)) || 0;
+const turn = Math.trunc(Math.abs(Number(stored("palette") ?? Math.floor(Math.random() * 6)))) || 0;
 usePalette(turn);
 remember("palette", turn + 1); // beim nächsten Besuch die nächste
 
@@ -89,17 +89,17 @@ function route() {
 	const params = new URLSearchParams(address);
 	const raw = address.split("&").find((p) => p.startsWith("u="))?.slice(2) ?? "";
 	const names = [];
-	for (const part of raw.split(",")) {
-		let name = part;
+	for (const part of raw.split(",", 4 * MAX_PEOPLE)) {
+		let name = part.slice(0, 1000);
 		try {
-			name = decodeURIComponent(part.replaceAll("+", " "));
+			name = decodeURIComponent(name.replaceAll("+", " "));
 		} catch {}
-		name = name.trim();
+		name = clean(name).trim();
 		if (name && !names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
 	}
-	const title = params.get("song");
-	const album = params.get("album");
-	const artist = params.get("artist") ?? "";
+	const title = clean(params.get("song"));
+	const album = clean(params.get("album"));
+	const artist = clean(params.get("artist"));
 	const zeit = params.get("zeit") ?? "";
 	return {
 		names: names.slice(0, MAX_PEOPLE),
@@ -155,7 +155,8 @@ const NOT_SAVED = "Your browser blocks saving for this site, so this could not b
 const excludedKey = (name) => `ohne:${name.toLowerCase()}`;
 const excluded = (name) => {
 	try {
-		return JSON.parse(stored(excludedKey(name))) ?? [];
+		const list = JSON.parse(stored(excludedKey(name)));
+		return Array.isArray(list) ? list.filter((x) => typeof x?.key === "string" && Array.isArray(x.artists)) : [];
 	} catch {
 		return [];
 	}
@@ -301,7 +302,8 @@ function dial(name) {
 	let hours = [];
 	if (loaded.has(name.toLowerCase())) remember(key, JSON.stringify((hours = allTime(name).hours)));
 	else try {
-		hours = JSON.parse(stored(key)) ?? [];
+		const saved = JSON.parse(stored(key));
+		if (Array.isArray(saved) && saved.length === 24 && saved.every(Number.isFinite)) hours = saved;
 	} catch {}
 	const known = hours.some(Boolean);
 	const max = known ? Math.max(...hours) : 5;
@@ -2309,8 +2311,13 @@ document.querySelector("#add form").append(Object.assign(nameField(), { autofocu
 document.querySelector("#add form").addEventListener("submit", addPerson);
 document.getElementById("reload").addEventListener("click", () => show(true));
 document.getElementById("covers").addEventListener("click", () => setExternal(!external));
+const tabs = window.BroadcastChannel && new BroadcastChannel("listening-stats");
+tabs?.addEventListener("message", () => location.replace(location.pathname));
 document.getElementById("forget").addEventListener("click", async () => {
 	if (!confirm("Delete everything this site saved in this browser? This includes your favorites and the tracks you chose not to count.")) return;
+	// Andere Tabs zuerst auf die Startseite schicken, sonst speichert ein noch ladender alles wieder
+	tabs?.postMessage("forget");
+	await new Promise((resolve) => setTimeout(resolve, 300));
 	await clearCache();
 	try {
 		// nur eigene Einträge: andere Seiten unter derselben Domain teilen sich den Speicher
