@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=34";
-import { RIM, clash, playInView } from "./clash.js?v=34";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=34";
-import { clearCache, load, overview, playingNow } from "./data.js?v=34";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=34";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=34";
-import { flow } from "./count.js?v=34";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=34";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=34";
-import { recapData, recapDialog } from "./recap.js?v=34";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=34";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=35";
+import { RIM, clash, playInView } from "./clash.js?v=35";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=35";
+import { clearCache, load, overview, playingNow } from "./data.js?v=35";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=35";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=35";
+import { flow } from "./count.js?v=35";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=35";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=35";
+import { recapData, recapDialog } from "./recap.js?v=35";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=35";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=34";
+} from "./stats.js?v=35";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -1191,16 +1191,69 @@ function periodPicker(names, zeit) {
 	const years = [];
 	for (let y = thisYear - 1; y >= first; y--) years.push([String(y), String(y)]);
 	if (/^\d{4}$/.test(zeit) && !years.some(([id]) => id === zeit)) years.push([zeit, zeit]);
-	const select = h("select", {
+	const choices = [...PERIODS, ...years, ...(isCustom(zeit) ? [[zeit, ends(zeit).join(" – ")]] : []), ["custom", "Custom …"]];
+	const choose = (value) => (value === "custom" ? askPeriod(names, zeit, since, box.parentNode) : go(href(names, route().target, value), true));
+	const box = phone.matches ? h("select", {
 		ariaLabel: "Time range",
 		onchange: () => {
-			if (select.value !== "custom") return go(href(names, route().target, select.value), true);
-			select.value = zeit; // falls das Fenster ohne Auswahl zugeht
-			askPeriod(names, zeit, since, select.parentNode);
+			const { value } = box;
+			if (value === "custom") box.value = zeit; // falls das Fenster ohne Auswahl zugeht
+			choose(value);
 		},
-	}, [...PERIODS, ...years, ...(isCustom(zeit) ? [[zeit, ends(zeit).join(" – ")]] : []), ["custom", "Custom …"]].map(([value, text]) => h("option", { value, textContent: text })));
-	select.value = zeit;
-	return select;
+	}, choices.map(([value, text]) => h("option", { value, textContent: text }))) : periodMenu(choices, zeit, choose);
+	if (phone.matches) box.value = zeit;
+	return box;
+}
+// Am PC ein eigenes Menü: Das eines <select> lässt sich in Firefox nicht animieren und meldet nicht, worüber die Maus fährt.
+// Der Knopf behält die Tastatur, die Liste zeigt nur, was markiert ist
+function periodMenu(choices, zeit, choose) {
+	const current = choices.findIndex(([value]) => value === zeit);
+	let marked = current;
+	const mark = (i) => {
+		options[marked].classList.remove("marked");
+		options[marked = i].classList.add("marked");
+		button.setAttribute("aria-activedescendant", options[i].id);
+	};
+	const open = (yes) => {
+		list.hidden = !yes;
+		button.setAttribute("aria-expanded", yes);
+		if (!yes) return button.removeAttribute("aria-activedescendant");
+		const { top, bottom } = button.getBoundingClientRect();
+		const [over, under] = [top - 16, innerHeight - bottom - 16];
+		const above = under < list.scrollHeight && over > under; // ganz oben auf der Seite liegt die Leiste am unteren Bildrand
+		list.classList.toggle("above", above);
+		css(list, { "--room": `${above ? over : under}px` });
+		mark(current);
+	};
+	const pick = (i) => {
+		open(false);
+		if (i !== current) choose(choices[i][0]);
+	};
+	const options = choices.map(([, text], i) => h("li", { id: `period-${i}`, role: "option", ariaSelected: String(i === current), textContent: text, onpointermove: () => mark(i), onclick: () => pick(i) }));
+	const list = h("ul", { id: "periods", role: "listbox", ariaLabel: "Time range", hidden: true, onmousedown: (e) => e.preventDefault() }, options); // sonst verliert der Knopf den Fokus vor dem Klick
+	const button = h("button", {
+		role: "combobox", ariaLabel: "Time range", ariaHasPopup: "listbox", ariaExpanded: "false", textContent: choices[current][1],
+		onclick: (e) => {
+			button.focus({ preventScroll: true }); // Safari tut das nicht selbst
+			if (list.hidden) open(true);
+			else if (e.detail) open(false);
+			else pick(marked); // Enter oder Leertaste
+		},
+		onblur: () => open(false),
+		onkeydown: (e) => {
+			const to = { ArrowDown: marked + 1, ArrowUp: marked - 1, Home: 0, End: choices.length - 1 }[e.key];
+			if (e.key === "Escape" && !list.hidden) open(false);
+			else if (to === undefined || (list.hidden && !e.key.startsWith("Arrow"))) return;
+			else if (list.hidden) button.click();
+			else {
+				mark(Math.max(0, Math.min(choices.length - 1, to)));
+				options[marked].scrollIntoView({ block: "nearest" });
+			}
+			e.preventDefault();
+		},
+	});
+	button.setAttribute("aria-controls", list.id);
+	return h("div", { className: "period" }, button, list);
 }
 
 // Mit id bekommt der Abschnitt einen Knopf in der Navigation, siehe bar()
@@ -2153,7 +2206,7 @@ async function show(full = false) {
 	const near = had.closest("section[id]")?.id;
 	const heading = main.querySelector("h1");
 	if (heading) heading.tabIndex = -1;
-	refocus(had, had.matches("nav select") ? "nav select" : stay ? "main button" : "nothing", (stay && near && document.getElementById(near)) || heading);
+	refocus(had, had.matches("nav :is(select, .period button)") ? "nav :is(select, .period button)" : stay ? "main button" : "nothing", (stay && near && document.getElementById(near)) || heading);
 }
 
 document.querySelector("#add form").append(Object.assign(nameField(), { autofocus: true }), h("button", { className: "loud", textContent: "Add" }));

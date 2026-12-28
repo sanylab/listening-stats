@@ -1,17 +1,17 @@
 // Klänge (Entwurf C „Tiefes Holz“): kurze, tiefe Tupfer, alles im Browser erzeugt, keine Dateien.
 // Ton ist an, sobald der Besucher einmal geklickt oder getippt hat (vorher erlaubt der Browser keinen), abschaltbar oben.
-// Klang = [Art ('t' Ton, 'n' Rauschen), Frequenz von, bis, Dauer s, Pegel]. Ereignis = Gruppen [Anzahl, Start s, Zeitraum s, Klang]
+// Klang = [Art ('t' Ton, 's' stehender Ton, 'n' Rauschen), Frequenz von, bis, Dauer s, Pegel]. Ereignis = Gruppen [Anzahl, Start s, Zeitraum s, Klang]
 export const SOUNDS = {
 	// Alles mit Punkten ist leise, weil es ständig passiert, damit Klicks auffallen
 	dot: [[40, 0, 2, ["t", 200, 420, 0.06, 0.09]]], // Ankunft der Punkte
 	kick: [[5, 0, 0.35, ["t", 85, 120, 0.11, 0.14]]], // Punkte wegstoßen: dumpf (mit der Maus einzeln, siehe tap)
 	swarm: [[1, 0, 0, ["t", 100, 150, 0.09, 0.1]]], // Maus im Begleitschwarm
 	grain: [[1, 0, 0, ["n", 250, 600, 0.06, 0.3]]], // Sandkörner, die aufschlagen (siehe motion.js)
-	tick: [[12, 0, 1.4, ["t", 240, 240, 0.045, 0.2]]], // Zeiger der Uhr
+	chime: [[1, 0, 0, ["s", 440, 440, 0.4, 0.28]], [1, 0, 0, ["s", 1190, 1190, 0.14, 0.09]]], // Zeiger der Uhr: Glas, siehe chime()
 	hover: [[1, 0, 0, ["t", 210, 210, 0.07, 0.14]]], // Maus über Links, Songs, Reitern
 	tab: [[1, 0, 0, ["t", 165, 165, 0.12, 0.35]]], // Klick
 };
-const SCALE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3]; // Tonleiter beim Überfahren
+export const SCALE = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3]; // Tonleiter beim Überfahren und für den Zeiger der Uhr
 const VOLUME = 0.17; // wie in der Hörprobe
 const [MAX_VOICES, GAP] = [24, 60]; // höchstens zugleich, und Mindestabstand einzelner Tupfer in ms
 
@@ -19,7 +19,7 @@ let on = true, ctx, out, noise, voices = 0;
 const until = {}; // Ereignis -> so lange läuft es noch, damit zehn Zeilen nicht zehnmal dasselbe spielen
 const last = {};
 
-function ready() {
+export function ready() {
 	if (!on || globalThis.document?.hidden !== false || navigator.userActivation?.hasBeenActive === false) return false;
 	if (!ctx) {
 		ctx = new AudioContext();
@@ -49,8 +49,10 @@ function voice([kind, lo, hi, dur, level], at, pitch = 1, strength = 1) {
 		source.start(at, Math.random() * 0.5);
 	} else {
 		source = new OscillatorNode(ctx, { frequency: f });
-		source.frequency.setValueAtTime(f * 1.15, at);
-		source.frequency.exponentialRampToValueAtTime(f, at + dur / 2);
+		if (kind === "t") {
+			source.frequency.setValueAtTime(f * 1.15, at);
+			source.frequency.exponentialRampToValueAtTime(f, at + dur / 2);
+		}
 		source.connect(env);
 		source.start(at);
 	}
@@ -76,6 +78,15 @@ export function tap(name, pitch, strength) {
 	last[name] = now;
 	voices++;
 	voice(SOUNDS[name][0][3], ctx.currentTime + 0.01, pitch, strength).onended = () => voices--;
+	return true;
+}
+
+// Der Zeiger der Uhr läuft die Tonleiter hinauf, sein letzter Ton klingt lange aus. Hohe Töne leiser, damit es nicht schrill wird
+export function chime(step) {
+	if (!ready()) return false;
+	const pitch = SCALE[step];
+	const long = step === SCALE.length - 1 ? 3.5 : 1;
+	for (const [, , , [kind, lo, hi, dur, level]] of SOUNDS.chime) voice([kind, lo, hi, dur * long, level], ctx.currentTime + 0.01, pitch, pitch ** -0.4);
 	return true;
 }
 
@@ -148,7 +159,10 @@ if (globalThis.document) {
 		if (on) tap("tab");
 		else ctx?.suspend();
 	});
-	addEventListener("click", (e) => e.target !== button && e.target.closest?.("a, button, summary, [role=option]") && tap("tab"), true);
+	addEventListener("click", (e) => {
+		if (e.target.closest?.(".period :is(button, li)")) swish();
+		else if (e.target !== button && e.target.closest?.("a, button, summary, [role=option]")) tap("tab");
+	}, true);
 	addEventListener("change", (e) => (e.target.closest?.("select") ? swish() : tap("tab")), true);
 	addEventListener("pointerdown", (e) => !e.target.closest?.("option") && e.target.closest?.("select") && swish(), true); // ein Menü öffnet ohne "click"
 	let [over, scrolled, step, hovered] = [null, -999, 0, 0];

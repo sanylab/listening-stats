@@ -6,10 +6,10 @@
 // Begleitschwarm (buddies.js) und der Sand ganz unten (sand.js). Das HTML bleibt fertig stehen: Ohne Schwarm (reduced motion, Fehler)
 // fehlt nichts. spec = {kind, n (Streams), …}, siehe `forms`.
 
-import { mass } from "./buddies.js?v=34";
-import { heap, reachOf } from "./sand.js?v=34";
-import { write } from "./waves.js?v=34";
-import { cue, tap, wind } from "./sound.js?v=34";
+import { mass } from "./buddies.js?v=35";
+import { heap, reachOf } from "./sand.js?v=35";
+import { write } from "./waves.js?v=35";
+import { SCALE, chime, cue, ready, tap, wind } from "./sound.js?v=35";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const small = innerWidth < 700;
@@ -403,6 +403,7 @@ function fade(p) {
 
 const all = new Map(); // el -> Form
 const done = new Set(); // was schon einmal eingeflogen ist, liegt danach gleich an seinem Platz, auch wenn die Seite neu gebaut wird
+const unheard = new Set(); // Uhren, deren Zeiger stumm lief, weil der Ton noch nicht an war: sie drehen beim nächsten Mal noch einmal
 const near = new Set(); // Formen im Bild oder kurz davor
 let per = 1; // so viele Streams ist ein Punkt, überall auf der Seite
 // Rund und so klein, dass der Zeitraum nicht mehr als MOST Punkte ergibt. Kalender und Serien reichen über ihn hinaus und dürfen doppelt so voll sein
@@ -451,6 +452,10 @@ const enter = watch("0px 0px -12% 0px", (shape, yes, { intersectionRatio, inters
 	const p = shape.points;
 	const left = p?.fresh ? p.ends - (seconds() - p.start) : 0;
 	if (left > 0 && !visible(p, 0)) p.start -= left; // ungesehen fertig
+	if (shape.seen && p?.start && !p.hands && unheard.has(shape.key) && ready()) { // nur der Zeiger noch einmal, die Punkte liegen schon
+		p.hands = sweep(shape.el);
+		[p.turn, p.rung, p.key] = [seconds(), 0, shape.key];
+	}
 	if (shape.seen) launch();
 }, [0, 0.1, 0.2, 0.35, 0.5]);
 const waits = ({ points: p }) => p && p.start === undefined;
@@ -718,7 +723,7 @@ function begin(shape, wait) {
 	p.start = seconds() + wait;
 	if (p.goals) {
 		arrive(p, wait);
-		if (p.hands) cue("tick", wait + LEAD);
+		if (p.hands) [p.turn, p.rung, p.key] = [p.start + LEAD, 0, shape.key]; // klingt in draw()
 		else if (p.kind !== "load") cue("dot", wait + 0.75 * LEAD); // erst, wenn die ersten ankommen
 		load(p);
 	}
@@ -959,8 +964,15 @@ function draw() {
 		const clock = now - p.start;
 		if (p.fading && clock > p.ends) drop(p);
 		if (p.hands && clock > 0) {
-			for (const run of p.hands) run.currentTime = Math.max(0, clock - LEAD) * 1000;
-			if (clock > LEAD + TURN) quiet(p);
+			const part = clamp((now - p.turn) / TURN, 0, 1);
+			for (const run of p.hands) run.currentTime = part * TURN * 1000;
+			const rung = Math.floor((1 - (1 - part) ** 1.4) * SCALE.length); // gleiche Winkel, also erst schnell, dann langsam
+			if (rung > p.rung) {
+				p.rung = rung;
+				if (visible(p, 0)) unheard[chime(rung - 1) ? "delete" : "add"](p.key);
+			}
+			flying = true;
+			if (part === 1) quiet(p);
 		}
 		if (p.start === undefined || p.y - shown > tall + 60 || p.y + p.height - shown < -60 || !bundles.has(p)) continue;
 		flying ||= clock < p.ends;
@@ -1119,7 +1131,7 @@ if (on) try {
 		Object.assign(pressed, { x: e.clientX, y: e.clientY + scrollY, at: seconds() });
 		ripple(pressed.x, pressed.y, 7, 0.9);
 		Object.assign(mouse, { x: e.clientX, y: e.clientY, at: performance.now() }); // ein Finger springt sonst vom letzten Ort herüber
-		if (e.target.closest?.("a, button, summary, select, input")) return;
+		if (e.target.closest?.("a, button, summary, select, input, [role=option]")) return;
 		strike([pressed.x - 62, pressed.y - 62, pressed.x + 62, pressed.y + 62], (x, y) => {
 			const far = Math.hypot(x - pressed.x, y - pressed.y) || 1;
 			const power = (250 + Math.random() * 450) * (1 - far / 80);
