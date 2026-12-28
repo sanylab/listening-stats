@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=36";
-import { RIM, clash, playInView } from "./clash.js?v=36";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=36";
-import { clearCache, load, overview, playingNow } from "./data.js?v=36";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=36";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=36";
-import { flow } from "./count.js?v=36";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=36";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=36";
-import { recapData, recapDialog } from "./recap.js?v=36";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=36";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=37";
+import { RIM, clash, playInView } from "./clash.js?v=37";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=37";
+import { clearCache, load, overview, playingNow } from "./data.js?v=37";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=37";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=37";
+import { flow } from "./count.js?v=37";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=37";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=37";
+import { recapData, recapDialog } from "./recap.js?v=37";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=37";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, onlyArtists, onlySongs, overlap, period, rank,
 	splitArtists,
-} from "./stats.js?v=36";
+} from "./stats.js?v=37";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -2125,7 +2125,7 @@ async function show(full = false) {
 		Object.assign(gauge, { total: total ?? 0, waiting });
 		gauge.count.update(n, gauge.total, Boolean(waiting), performance.now() / 1000);
 		gauge.rest.textContent = `of ${streams(gauge.total)} loaded`;
-		gauge.note.textContent = waiting ? "Short pause, ListenBrainz limit. The dots drift until it goes on." : "From today back into the past";
+		gauge.note.textContent = waiting ? "ListenBrainz is slow or busy. The dots drift until it goes on." : "From today back into the past";
 		const step = `${name}: ${total ? Math.floor((n / total) * 4) * 25 : 0}% loaded`;
 		if (spoken.textContent !== step) spoken.textContent = step;
 		if (calm) [gauge.number.textContent, progress.value] = [num(n), total ? Math.min(1, n / total) : 0];

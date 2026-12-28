@@ -1,5 +1,5 @@
 // Berechnungen über den Ergebnissen von count() ("data"). Keine Anzeige, kein DOM.
-import { day, norm, onlySongs, period, rank } from "./stats.js?v=36";
+import { day, norm, onlySongs, period, rank } from "./stats.js?v=37";
 
 // Fortlaufende Nummer eines Kalendertags "YYYY-MM-DD": Date liest ihn als UTC, dort gibt es keine Zeitumstellung
 const number = (key) => Date.parse(key) / 86_400_000;
