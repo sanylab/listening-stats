@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=43";
-import { RIM, clash, playInView } from "./clash.js?v=43";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=43";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=43";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=43";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=43";
-import { flow } from "./count.js?v=43";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=43";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=43";
-import { recapData, recapDialog } from "./recap.js?v=43";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=43";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=44";
+import { RIM, clash, playInView } from "./clash.js?v=44";
+import { dropWaiting, isMissing, searchGenre, sources } from "./covers.js?v=44";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=44";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=44";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=44";
+import { flow } from "./count.js?v=44";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=44";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=44";
+import { recapData, recapDialog } from "./recap.js?v=44";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=44";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=43";
+} from "./stats.js?v=44";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -472,6 +472,30 @@ resized.observe(Object.assign(document.querySelector("header"), { draw: drape })
 const storeLink = (store, name, badge) => h("a", { className: "store", href: store, target: "_blank", rel: "noopener noreferrer", ariaLabel: `Listen on Apple Music: ${name}` },
 	badge ? h("img", { src: "apple-music.svg", alt: "", height: 32, width: 110 }) : "Listen on Apple Music");
 
+// Hinweis, sobald die Suche für ein gezeigtes Cover nichts gefunden hat. Cover kommen aus MusicBrainz, dort kann jeder
+// eins eintragen: hier ist dafür nichts zu verwalten.
+const HOW_TO = "https://musicbrainz.org/doc/How_to_Add_Cover_Art";
+const outside = (href, textContent) => h("a", { href, textContent, target: "_blank", rel: "noopener noreferrer" });
+async function noticeMissing(item) {
+	if (stored("hinweis") || !(await isMissing(item))) return;
+	const main = document.getElementById("main");
+	if (main.querySelector(".notice")) return;
+	const box = h("p", { className: "notice" }, h("span", {}, "Missing covers? ", outside(HOW_TO, "Add them on MusicBrainz"), "."),
+		h("button", { className: "plain", ariaLabel: "Dismiss", textContent: "✕", onclick: () => {
+			remember("hinweis", "1");
+			box.remove();
+		} }));
+	main.prepend(box);
+}
+// Auf der Seite eines Songs oder Albums ohne Cover noch einmal, mit der Suche danach
+async function offerCover(item, head) {
+	if (!external) return;
+	for await (const _ of sources(item)) return;
+	if (!(await isMissing(item))) return;
+	const query = new URLSearchParams({ type: "release", method: "indexed", query: `${item.release || item.title} ${item.artist}` });
+	head.querySelector(".lead > div").append(h("p", { className: "report" }, "No cover yet. ", outside(`https://musicbrainz.org/search?${query}`, "Add it on MusicBrainz")));
+}
+
 // Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
@@ -510,6 +534,7 @@ function cover(item, label, extra = "small") {
 			return;
 		}
 		sleeve();
+		noticeMissing(item);
 	});
 	if (external && !item.invented) {
 		ahead.add(box);
@@ -560,18 +585,26 @@ async function* photo(item, known, share) {
 		if (found || !external) return;
 	}
 }
-// Das Cover des ersten Songs. Muss es erst gesucht werden oder gibt es keins, steht sofort das des nächsten da, das schon bekannt
-// ist, und die Seite nimmt dessen Farben an. credit nennt dann, woher es stammt.
-async function* firstPhoto([song, ...others], credit) {
+// Das Cover des ersten Songs. Muss es erst gesucht werden oder gibt es keins, steht dort sein Ersatzbild, und nur der
+// Hintergrund und die Farben der Seite kommen vom nächsten Song, dessen Cover schon bekannt ist.
+async function* firstPhoto([song, ...others]) {
 	if (!external || !song) return;
+	let curve;
+	const sleeve = (c, width, height) => {
+		curve ??= curveOf(song);
+		const when = (i) => (width < 200 || curve.range[i].length > 7 ? shortName(curve.range[i]) : bucketName(curve.range[i]));
+		drawSleeve(c, { name: song.title, artist: song.artist, values: curve.values, colors: pageColors(), when }, width, height);
+	};
 	let found;
+	let standIn = false;
 	const next = async function* () {
 		for (const other of others) {
-			for await (found of photo(other, true)) {
-				credit.textContent = `Cover: ${other.title}`;
-				yield found;
+			let back;
+			for await (back of photo(other, true)) {
+				standIn = true;
+				yield { colors: back.colors, sleeve };
 			}
-			if (found) return;
+			if (back) return;
 		}
 	};
 	if (!(await sources(song, true).next()).value) {
@@ -584,10 +617,11 @@ async function* firstPhoto([song, ...others], credit) {
 	}
 	for await (const own of photo(song)) {
 		found = own;
-		credit.textContent = "";
 		yield own;
 	}
-	if (!found) yield* next();
+	if (found) return;
+	if (!standIn) yield* next();
+	if (!standIn) yield { colors: tileColors(colorsOf(song, song.title)), sleeve };
 }
 
 let leader; // das Bild, von dem die Seite gerade ihre Farben hat
@@ -605,7 +639,7 @@ function band(picture, look, tint, place) {
 		if (melted) drape();
 		if (found) drawCover(c, found, width, height, place, melted);
 		if (found && look.trace) drawRidge(c, look.trace.values, width, height, look.trace.when);
-		const drawn = found ? look.layers?.length && { photo: found.colors.pixels, layers: look.layers, height, ...coverBox(width, height, place) } : drawRiver(c, look, width, height);
+		const drawn = found ? found.colors.pixels && look.layers?.length && { photo: found.colors.pixels, layers: look.layers, height, ...coverBox(width, height, place) } : drawRiver(c, look, width, height);
 		el.shape = drawn;
 		touch(el);
 	});
@@ -622,7 +656,7 @@ function band(picture, look, tint, place) {
 		for await (found of picture ?? []) {
 			link?.remove();
 			const head = found.store && el.closest(".hero");
-			if (head) (head.querySelector(".stores") ?? head.appendChild(h("div", { className: "stores" }))).append((link = storeLink(found.store, found.name, !head.querySelector(".store img"))));
+			if (head) (head.querySelector(".stores") ?? head.querySelector(".lead > div").appendChild(h("div", { className: "stores" }))).append((link = storeLink(found.store, found.name, !head.querySelector(".store img"))));
 			if (tint !== true || leader !== el) el.draw(); // sonst zeichnet repaint()
 			if (tint) use({ colors: found.colors, el, place });
 		}
@@ -1559,6 +1593,12 @@ function pile(people, v, target) {
 // Kopf jeder Seite: das Bild führt, Text steht nie darauf. aside = Zahl rechts
 const hero = (picture, text, aside) => h("div", { className: "hero" }, picture,
 	h("div", { className: "lead" }, h("div", {}, text), aside));
+// Kopf eines Songs oder Albums: ohne Cover steht dort, wo man eins eintragen kann
+const coverHero = (image, ...parts) => {
+	const head = hero(...parts);
+	offerCover(image, head);
+	return head;
+};
 const headline = (title, ...before) => h("h1", { className: title.length > 30 ? "long" : "" }, before.length > 0 && h("small", {}, before), title);
 const plays = (entry) => h("p", { className: "plays" }, dots(h("b", { textContent: num(entry.count) }), { kind: "text", n: entry.count }), entry.count === 1 ? "stream" : "streams", entry.ms !== undefined && h("small", { textContent: mins(entry) }));
 
@@ -1567,11 +1607,9 @@ const plays = (entry) => h("p", { className: "plays" }, dots(h("b", { textConten
 // Der meistgehörte Song des Zeitraums, ohne Streams der Name
 function personHero(name, songs, zeit, text, linked, look = river(songs)) {
 	const [song] = songs;
-	const credit = h("small", { className: "credit" });
 	if (!song) return hero(css(band(null, { colors: palette(name) }, true), { height: "72px" }), [h("h1", {}, h("span", { className: "who" }, dial(name), name)), h("p", { className: "by", textContent: text })]);
 	// beim Laden bleibt der Fluss stehen, der sich füllt, das Cover kommt danach
-	return hero([band(look.loads ? null : firstPhoto(songs.slice(0, 10), credit), { ...look, colors: colorsOf(song, song.title) }, true), look.years && yearLine(look.years)], [
-		credit,
+	return hero([band(look.loads ? null : firstPhoto(songs.slice(0, 10)), { ...look, colors: colorsOf(song, song.title) }, true), look.years && yearLine(look.years)], [
 		h("h1", { className: song.title.length > 30 ? "long" : "" },
 			h("small", {}, linked ? who(name) : h("span", { className: "who" }, dial(name), name), `’s most played song${during(zeit)}`),
 			linked ? navLink(href([name], { title: song.title, artist: song.artist }), {}, song.title) : song.title),
@@ -1785,7 +1823,7 @@ function songPage(people, song, names, v) {
 	const look = river(hits.flatMap((hit, i) => (hit ? [{ title: people.length > 1 ? names[i] : title, series: hit.series }] : [])));
 
 	return [
-		hero(band(photo(image), { ...look, trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title),
+		coverHero(image, band(photo(image), { ...look, trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title),
 			h("p", { className: "by" }, artistLinks(names, artist),
 				image.release && h("span", { className: "muted" }, " · ", navLink(href(names, { album: image.release, artist }), {}, image.release)))]),
 		bar(people, v.zeit, [], true),
@@ -1842,7 +1880,7 @@ function albumPage(people, target, names, v) {
 	const image = albumItem(owner, known ?? { artist, title, cover: "" });
 
 	return [
-		hero(band(photo(image), { ...river(sharedSongs(people, (s) => s.release === image.release && [...s.artists].some((a) => splitArtists(artist).includes(a)))), trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
+		coverHero(image, band(photo(image), { ...river(sharedSongs(people, (s) => s.release === image.release && [...s.artists].some((a) => splitArtists(artist).includes(a)))), trace: headTrace(hits), colors: colorsOf(image, title) }, true), [headline(title, "Album"), h("p", { className: "by" }, artistLinks(names, artist))]),
 		bar(people, v.zeit, [], true),
 		people.length > 1 && leaderboard(people, hits),
 		people.map((p, i) => {
@@ -1912,7 +1950,7 @@ function peopleBand(people, common) {
 		if (leader === me && halves[0] && halves[1]) repaint(...halves);
 	};
 	const row = css(h("div", { className: "band-row" }, people.map((p, i) =>
-		band(firstPhoto((p.topSongs ?? []).slice(0, 10), {}), { ...(p.topSongs ? river(p.topSongs) : bed(p.name)), tone: p.color, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, n === 2 && half(i), n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
+		band(firstPhoto((p.topSongs ?? []).slice(0, 10)), { ...(p.topSongs ? river(p.topSongs) : bed(p.name)), tone: p.color, colors: shades(root.getPropertyValue(p.color.slice(4, -1)).trim()) }, n === 2 && half(i), n === 2 && innerWidth > 620 ? 1 - i : 0.5))),
 	{ "--columns": n > 4 ? Math.ceil(n / 2) : n, "--narrow": n > 3 ? 2 : 1 });
 	return n === 2 && common ? dots(row, { kind: "meet", n: common, bands: [...row.children], tones: people.map((p) => p.color) }) : row;
 }
@@ -2336,7 +2374,7 @@ document.getElementById("forget").addEventListener("click", async () => {
 	await clearCache();
 	try {
 		// nur eigene Einträge: andere Seiten unter derselben Domain teilen sich den Speicher
-		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|uhr:|bilder$|palette$|favoriten$|ton$)/.test(key)) localStorage.removeItem(key);
+		for (const key of Object.keys(localStorage)) if (/^(ohne:|liste:|uhr:|bilder$|palette$|favoriten$|hinweis$|ton$)/.test(key)) localStorage.removeItem(key);
 	} catch {}
 	location.replace(location.pathname); // lädt neu, damit auch nichts im Arbeitsspeicher bleibt
 });

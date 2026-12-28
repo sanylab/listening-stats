@@ -144,7 +144,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .lead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 48px; }
 .hero .lead { padding: 28px var(--edge) 36px; }
 .lead > :first-child { min-width: 0; }
-.credit { position: absolute; right: var(--edge); margin-top: -23px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hero h1 { font-size: clamp(42px, 7.4vw, 92px); line-height: 1.04; letter-spacing: -0.025em; }
 .hero h1.long { font-size: clamp(30px, 4.2vw, 52px); letter-spacing: -0.015em; }
 .hero h1 a { text-decoration: none; }
@@ -236,7 +235,10 @@ dt { color: var(--muted); }
 .store { display: inline-block; padding: 2px 0 6px; font-size: 12px; color: var(--muted); }
 .hero { position: relative; }
 .rows .store { display: block; width: fit-content; margin: -8px 0 0 auto; }
-.stores { position: absolute; top: 8px; right: var(--edge); z-index: 2; display: flex; gap: 16px; text-shadow: 0 0 6px #000; }
+.stores { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
+.problem { color: var(--muted); font-size: 14px; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 var(--edge) 12px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.report { margin-top: 12px; color: var(--muted); }
 .stores .store { padding: 4px 0; color: var(--ink); }
 #artists .top { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
 .one { display: flex; gap: 16px; margin-top: 16px; }

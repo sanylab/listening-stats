@@ -2,8 +2,8 @@
 // Ohne Treffer bleibt der Platzhalter. Das Genre kommt immer von iTunes. Neben jedem Apple-Cover steht ein Link zum Store,
 // so verlangt es Apple.
 
-import { readCache, writeCache } from "./data.js?v=43";
-import { norm, normTitle, splitArtists } from "./stats.js?v=43";
+import { readCache, writeCache } from "./data.js?v=44";
+import { norm, normTitle, splitArtists } from "./stats.js?v=44";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -118,6 +118,9 @@ function find(item, queue) {
 	}
 	return result;
 }
+
+// Nur ein beantwortetes "nichts gefunden" zählt, kein Ausfall und keine noch offene Suche
+export const isMissing = async (item) => (await readCache("covers", keyOf(item)))?.url === "";
 
 export const searchGenre = async (item) => (await find(item, later))?.genre ?? "";
 

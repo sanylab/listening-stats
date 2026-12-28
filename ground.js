@@ -196,7 +196,8 @@ export function coverBox(width, height, place) {
 
 // Das Cover, scharf mit weichen Rändern. photo = {img, colors} aus openPhoto(), place siehe coverBox().
 // melted = der Grund der Seite scheint durch, sonst bekommt die Fläche ihren eigenen.
-export function drawCover(c, { img, colors }, width, height, place, melted) {
+// sleeve(c, breite, höhe) statt img: ein Ersatz-Cover scharf vor dem Grund eines anderen Covers
+export function drawCover(c, { img, colors, sleeve }, width, height, place, melted) {
 	const { x, width: side } = coverBox(width, height, place);
 	const layer = (w, h, draw) => {
 		const el = Object.assign(document.createElement("canvas"), { width: Math.ceil(w * 2), height: Math.ceil(h * 2) });
@@ -216,10 +217,21 @@ export function drawCover(c, { img, colors }, width, height, place, melted) {
 		m.fillStyle = gradient;
 		m.fillRect(0, 0, w, h);
 	};
-	if (!melted) {
+	if (!melted && colors.pixels) {
 		const [el, m] = layer(width, height, (m) => m.drawImage(melt([{ data: colors.pixels, x, y: 0, width: side, height }], width, height), 0, 0, width, height));
 		fade(m, width, height, m.createLinearGradient(0, 0, 0, height), 0, 0.4);
 		c.drawImage(el, 0, 0, width, height);
+	}
+	if (sleeve) {
+		const size = Math.round(Math.min(side, height) * 0.86);
+		c.save();
+		c.translate(x + (side - size) / 2, Math.round(height * 0.05));
+		c.beginPath();
+		c.roundRect?.(0, 0, size, size, 6);
+		if (c.roundRect) c.clip();
+		sleeve(c, size, size);
+		c.restore();
+		return;
 	}
 	const [w, h] = [img.naturalWidth, img.naturalHeight];
 	const crop = w * (side / height); // schmaler als hoch: Mitte zeigen statt verzerren
