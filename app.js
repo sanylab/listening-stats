@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=46";
-import { RIM, clash, playInView } from "./clash.js?v=46";
-import { coverPage, dropWaiting, isMissing, retryMissing, searchGenre, sources } from "./covers.js?v=46";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=46";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=46";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=46";
-import { flow } from "./count.js?v=46";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=46";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=46";
-import { recapData, recapDialog } from "./recap.js?v=46";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=46";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=47";
+import { RIM, clash, playInView } from "./clash.js?v=47";
+import { coverPage, dropWaiting, isMissing, retryMissing, searchGenre, sources } from "./covers.js?v=47";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=47";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=47";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=47";
+import { flow } from "./count.js?v=47";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=47";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=47";
+import { recapData, recapDialog } from "./recap.js?v=47";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=47";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=46";
+} from "./stats.js?v=47";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -353,10 +353,24 @@ function askExternal() {
 document.querySelector(".problem").addEventListener("click", (e) => {
 	if (e.ctrlKey || e.metaKey || e.shiftKey) return;
 	e.preventDefault();
-	const box = h("dialog", { className: "ask", ariaLabel: "Report a problem", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
+	const form = h("iframe", { src: "https://tally.so/embed/6DRerO?hideTitle=1", title: "Report form", referrerPolicy: "no-referrer" });
+	const about = h("p", { className: "muted", textContent: "The form is run by Tally (Belgium). Please leave out anything private." });
+	// Tally meldet das Absenden, dann steht hier eine eigene Bestätigung
+	const sent = (e) => {
+		if (e.origin !== "https://tally.so" || e.source !== form.contentWindow || !String(e.data).includes("Tally.FormSubmitted")) return;
+		const done = h("button", { className: "loud", textContent: "Close", onclick: () => box.close() });
+		about.remove();
+		form.replaceWith(h("p", { role: "status" }, h("b", { textContent: "Thank you, your report was sent." }), " If you left your email, we may get back to you."), h("div", { className: "answers" }, done));
+		done.focus();
+	};
+	const gone = () => {
+		removeEventListener("message", sent);
+		box.remove();
+	};
+	addEventListener("message", sent);
+	const box = h("dialog", { className: "ask", ariaLabel: "Report a problem", onclose: gone, onclick: (e) => e.target === box && box.close() }, h("div", {},
 		h("div", { className: "ask-head" }, h("h2", { textContent: "Report a problem" }), h("button", { className: "plain", ariaLabel: "Close", textContent: "✕", onclick: () => box.close() })),
-		h("iframe", { src: "https://tally.so/embed/6DRerO?hideTitle=1", title: "Report form", referrerPolicy: "no-referrer" }),
-		h("p", { className: "muted", textContent: "The form is run by Tally (Belgium). Please leave out anything private." })));
+		form, about));
 	document.body.append(box);
 	box.showModal();
 });
