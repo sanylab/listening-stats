@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=41";
-import { RIM, clash, playInView } from "./clash.js?v=41";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=41";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=41";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=41";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=41";
-import { flow } from "./count.js?v=41";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=41";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=41";
-import { recapData, recapDialog } from "./recap.js?v=41";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=41";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=42";
+import { RIM, clash, playInView } from "./clash.js?v=42";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=42";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=42";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=42";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=42";
+import { flow } from "./count.js?v=42";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=42";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=42";
+import { recapData, recapDialog } from "./recap.js?v=42";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=42";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=41";
+} from "./stats.js?v=42";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -324,8 +324,8 @@ const lastYear = (name) => counts(name, daysAgo(364), Infinity, day);
 
 // --- Cover und Bilder aus dem Hörverlauf -------------------------------------
 
-// Cover und Genres kommen von Deezer, dem Internet Archive und Apple: erst nach einem Ja. "2" = ja, "0" = nein, null = noch nicht
-// entschieden. "1" war ein Ja ohne Deezer, da wird neu gefragt.
+// Cover und Genres kommen vom Internet Archive und von Apple: erst nach einem Ja. "2" = ja, "0" = nein, null = noch nicht
+// entschieden. "1" stammt aus einer alten Fassung, da wird neu gefragt.
 let choice = stored("bilder");
 if (choice === "1") choice = null;
 let external = choice === "2";
@@ -343,7 +343,7 @@ function askExternal() {
 	const box = h("dialog", { className: "ask", ariaLabel: "Show album covers?", onclose: () => box.remove(), onclick: (e) => e.target === box && box.close() }, h("div", {},
 		h("div", { className: "ask-head" }, h("h2", { textContent: "Show album covers?" }), h("button", { className: "plain", ariaLabel: "Close", textContent: "✕", onclick: () => box.close() })),
 		h("p", {}, h("b", { textContent: "Recommended." }), " The page takes its colors from your top cover, and you also get your top genres."),
-		h("p", { className: "muted", textContent: "Covers and genres come from Deezer, Apple and the Internet Archive. They would see your IP address, and Deezer and Apple the artists, albums and tracks shown. You can change this at the bottom of the page at any time." }),
+		h("p", { className: "muted", textContent: "Covers and genres come from the Internet Archive and Apple, both in the USA. They would see your IP address, and Apple also the artists, albums and tracks shown. You can change this at the bottom of the page at any time." }),
 		h("div", { className: "answers" }, h("button", { className: "loud", autofocus: true, textContent: "Show covers", onclick: () => answer(true) }), h("button", { textContent: "No, without covers", onclick: () => answer(false) }))));
 	document.body.append(box);
 	box.showModal();
@@ -467,6 +467,9 @@ function drape() {
 }
 resized.observe(Object.assign(document.querySelector("header"), { draw: drape })); // wird sie höher, rutscht das Cover
 
+// Zu jedem Bild von Apple gehört der Link in den Store
+const storeLink = (store, name) => h("a", { className: "store", href: store, target: "_blank", rel: "noopener noreferrer", textContent: "Listen on Apple Music", ariaLabel: `Listen on Apple Music: ${name}` });
+
 // Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
 function cover(item, label, extra = "small") {
 	const box = h("span", { className: `cover ${extra}` });
@@ -495,10 +498,14 @@ function cover(item, label, extra = "small") {
 	jobs.set(box, async () => {
 		if (!external || item.invented) return sleeve();
 		setTimeout(sleeve, 400); // dauert die Suche, ist das Feld so lange nicht leer
-		for await (const { small, large } of sources(item)) {
+		for await (const { small, large, store } of sources(item)) {
 			if (!external) break; // inzwischen abgeschaltet
 			if (big) sharp(large);
-			if (await image(small)) return;
+			if (!(await image(small))) continue;
+			// nicht in den Link der Zeile hinein, sondern darunter
+			const host = box.closest("a");
+			if (store && host) host.after(storeLink(store, label));
+			return;
 		}
 		sleeve();
 	});
@@ -541,11 +548,13 @@ async function* sharpen(small, large) {
 	if (best && best !== first) yield { ...best, colors: first.colors };
 }
 // known = nur was schon gemerkt ist
-async function* photo(item, known) {
+// share = für ein Bild, das weitergegeben wird: keins von Apple
+async function* photo(item, known, share) {
 	if (!external || !item) return;
-	for await (const { small, large } of sources(item, known)) {
+	for await (const { small, large, store } of sources(item, known)) {
+		if (share && store) continue;
 		let found;
-		if (external) for await (found of sharpen(small, large)) yield found;
+		if (external) for await (found of sharpen(small, large)) yield store ? { ...found, store, name: item.release || item.title } : found;
 		if (found || !external) return;
 	}
 }
@@ -607,7 +616,11 @@ function band(picture, look, tint, place) {
 	if (tint === true) leader = el;
 	if (tint) use({ colors: tileColors(look.colors), el, place });
 	(async () => {
+		let link;
 		for await (found of picture ?? []) {
+			link?.remove();
+			const head = found.store && el.closest(".hero");
+			if (head) (head.querySelector(".stores") ?? head.appendChild(h("div", { className: "stores" }))).append((link = storeLink(found.store, found.name)));
 			if (tint !== true || leader !== el) el.draw(); // sonst zeichnet repaint()
 			if (tint) use({ colors: found.colors, el, place });
 		}
@@ -1450,8 +1463,8 @@ function top(items, describe, move) {
 			item.count ? { "--share": `${(item.count / items[0].count) * 100}%` } : {});
 	};
 	return h("div", { className: move ? "top moves" : "top dated" },
-		wrap(d.url, "first", dots(cover(d.image, d.title, "big"), { kind: "aura", n: items[0].count ?? sum(items[0].counts) }), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
-			d.extra ?? h("span", { className: "plays" }, h("b", { textContent: num(items[0].count) }), ` ${items[0].count === 1 ? "stream" : "streams"}`, items[0].ms !== undefined && ` · ${mins(items[0])}`)),
+		h("div", { className: "peak" }, wrap(d.url, "first", dots(cover(d.image, d.title, "big"), { kind: "aura", n: items[0].count ?? sum(items[0].counts) }), h("span", { className: "one" }, place(items[0]), titled(d.title, d.sub)),
+			d.extra ?? h("span", { className: "plays" }, h("b", { textContent: num(items[0].count) }), ` ${items[0].count === 1 ? "stream" : "streams"}`, items[0].ms !== undefined && ` · ${mins(items[0])}`))),
 		items.length > 1 && list(items.slice(1), row, 9));
 }
 const ranking = (id, title, items, describe, move) => items.length > 0 && section(id, title, top(items, describe, move));
@@ -1628,7 +1641,7 @@ function openRecap(name) {
 		imageFor: async ({ songs }) => {
 			for (const song of songs) {
 				let found;
-				for await (found of photo(song)); // das letzte ist das schärfste
+				for await (found of photo(song, false, true)); // das letzte ist das schärfste
 				if (found) return found;
 			}
 			return null;

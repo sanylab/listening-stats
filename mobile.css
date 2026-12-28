@@ -215,8 +215,8 @@ footer { margin-top: 72px; }
 	#tabs a { flex-direction: row; gap: 8px; font-size: 14px; }
 	.band-row { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
 	#main .top.top { grid-template-columns: 220px minmax(0, 1fr); gap: 32px; }
-	.first { top: 62px; }
-	#artists .first { order: 0; }
+	.peak { top: 62px; }
+	#artists .peak { order: 0; }
 	.first strong, .first .pos { font-size: 20px; }
 	.first small, .first .plays { font-size: 15px; }
 	.one { gap: 10px; margin-top: 10px; }

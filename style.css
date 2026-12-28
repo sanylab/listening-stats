@@ -229,8 +229,15 @@ dt { color: var(--muted); }
 
 /* Bestenlisten: Platz 1 groß und beim Scrollen langer Listen immer zu sehen */
 .top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px 56px; align-items: start; }
-.first { position: sticky; top: 80px; display: block; text-decoration: none; }
-#artists .first { order: 1; }
+.peak { position: sticky; top: 80px; }
+#artists .peak { order: 1; }
+.first { display: block; text-decoration: none; }
+/* Link in den Store bei Covern von Apple */
+.store { display: inline-block; padding: 2px 0 6px; font-size: 12px; color: var(--muted); }
+.hero { position: relative; }
+.rows .store { display: block; width: fit-content; margin: -8px 0 0 auto; }
+.stores { position: absolute; top: 8px; right: var(--edge); z-index: 2; display: flex; gap: 16px; text-shadow: 0 0 6px #000; }
+.stores .store { color: var(--ink); }
 #artists .top { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
 .one { display: flex; gap: 16px; margin-top: 16px; }
 .first strong { font-size: 32px; line-height: 1.15; }
@@ -513,7 +520,7 @@ footer button { margin-right: 24px; }
 	.sections { order: 1; flex: 1 0 100%; margin-inline: -10px; }
 	.sections:empty { display: none; }
 	html { scroll-padding-top: 120px; }
-	.first { top: 120px; }
+	.peak { top: 120px; }
 }
 @media (max-width: 900px) { .clock.both text, .clock.both textPath { font-size: 17px; } .clock.both .middle { font-size: 24px; } .clock.both .first, .clock.both .first textPath { font-size: 20px; } }
 @media (max-width: 620px) {
@@ -544,8 +551,8 @@ footer button { margin-right: 24px; }
 	.figures { grid-template-columns: minmax(0, 1fr); }
 	.numbers, .bare .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
 	.numbers dd { font-size: 27px; } /* ein ganzes Datum passt in die halbe Breite */
-	.first { position: static; }
-	#artists .first { order: 0; }
+	.peak { position: static; }
+	#artists .peak { order: 0; }
 	.row { gap: 12px; }
 	.row .counts, .pair .counts.many { width: 100%; margin-top: 0; padding: 0; }
 	.counts.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
