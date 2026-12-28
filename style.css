@@ -237,7 +237,7 @@ dt { color: var(--muted); }
 .hero { position: relative; }
 .rows .store { display: block; width: fit-content; margin: -8px 0 0 auto; }
 .stores { position: absolute; top: 8px; right: var(--edge); z-index: 2; display: flex; gap: 16px; text-shadow: 0 0 6px #000; }
-.stores .store { color: var(--ink); }
+.stores .store { padding: 4px 0; color: var(--ink); }
 #artists .top { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
 .one { display: flex; gap: 16px; margin-top: 16px; }
 .first strong { font-size: 32px; line-height: 1.15; }

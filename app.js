@@ -1,18 +1,18 @@
-import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=42";
-import { RIM, clash, playInView } from "./clash.js?v=42";
-import { dropWaiting, searchGenre, sources } from "./covers.js?v=42";
-import { clean, clearCache, load, overview, playingNow } from "./data.js?v=42";
-import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=42";
-import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=42";
-import { flow } from "./count.js?v=42";
-import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=42";
-import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=42";
-import { recapData, recapDialog } from "./recap.js?v=42";
-import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=42";
+import { FINE, NEUTRAL, coverColors, paint, palette, ringCurve, shades, tileColors, usePalette } from "./art.js?v=43";
+import { RIM, clash, playInView } from "./clash.js?v=43";
+import { dropWaiting, searchGenre, sources } from "./covers.js?v=43";
+import { clean, clearCache, load, overview, playingNow } from "./data.js?v=43";
+import { coverBox, drawCover, floorOf, melt } from "./ground.js?v=43";
+import { discoveries, forgotten, movement, previousPeriod, recommendations, search, streaks } from "./insights.js?v=43";
+import { flow } from "./count.js?v=43";
+import { best, deck, duel, flip, frame as mobileFrame, hiddenBand, invite, keep, phone, picker, place, setup, shortcuts } from "./mobile.js?v=43";
+import { burst, carry, dots, loading as arriving, recolor, stir, touch } from "./motion.js?v=43";
+import { recapData, recapDialog } from "./recap.js?v=43";
+import { drawRidge, drawRiver, drawSleeve, drawTrace, firstOf, history as valuesOf, riverOf, steadyFrom } from "./waves.js?v=43";
 import {
 	albumRows, artistParts, commonAlbums, commonArtists, commonSongs, count, day, fillDurations, findAlbum, findSong, month, moveDay, onlyArtists, onlySongs, overlap, period, pickDay, rank,
 	splitArtists,
-} from "./stats.js?v=42";
+} from "./stats.js?v=43";
 
 const MAX_PEOPLE = 8; // so viele Farben gibt es
 const GENRE_ARTISTS = 30; // Genres kommen von den meistgehörten Artists
@@ -467,8 +467,10 @@ function drape() {
 }
 resized.observe(Object.assign(document.querySelector("header"), { draw: drape })); // wird sie höher, rutscht das Cover
 
-// Zu jedem Bild von Apple gehört der Link in den Store
-const storeLink = (store, name) => h("a", { className: "store", href: store, target: "_blank", rel: "noopener noreferrer", textContent: "Listen on Apple Music", ariaLabel: `Listen on Apple Music: ${name}` });
+// Zu jedem Bild von Apple gehört der Link in den Store. badge = Apples Zeichen (unverändert, mind. 30 px hoch): laut Apple
+// nur einmal je Seite, deshalb nur oben im Kopf, sonst reiner Text
+const storeLink = (store, name, badge) => h("a", { className: "store", href: store, target: "_blank", rel: "noopener noreferrer", ariaLabel: `Listen on Apple Music: ${name}` },
+	badge ? h("img", { src: "apple-music.svg", alt: "", height: 32, width: 110 }) : "Listen on Apple Music");
 
 // Feld mit Cover oder Ersatz, gefüllt erst, wenn es zu sehen ist. extra: big = groß und mit Hörverlauf, traced = klein mit Hörverlauf
 function cover(item, label, extra = "small") {
@@ -620,7 +622,7 @@ function band(picture, look, tint, place) {
 		for await (found of picture ?? []) {
 			link?.remove();
 			const head = found.store && el.closest(".hero");
-			if (head) (head.querySelector(".stores") ?? head.appendChild(h("div", { className: "stores" }))).append((link = storeLink(found.store, found.name)));
+			if (head) (head.querySelector(".stores") ?? head.appendChild(h("div", { className: "stores" }))).append((link = storeLink(found.store, found.name, !head.querySelector(".store img"))));
 			if (tint !== true || leader !== el) el.draw(); // sonst zeichnet repaint()
 			if (tint) use({ colors: found.colors, el, place });
 		}

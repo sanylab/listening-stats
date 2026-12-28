@@ -3,16 +3,16 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com; require-trusted-types-for 'script'; trusted-types 'none'">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; font-src 'self'; img-src 'self' data: https://coverartarchive.org https://archive.org https://*.archive.org https://*.mzstatic.com; connect-src 'self' https://api.listenbrainz.org https://itunes.apple.com; require-trusted-types-for 'script'; trusted-types 'none'">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex">
 	<title>Listening stats</title>
 	<link rel="icon" href="data:,">
 	<link rel="preload" href="fonts/gabarito.woff2" as="font" type="font/woff2" crossorigin>
-	<link rel="stylesheet" href="style.css?v=42">
-	<link rel="stylesheet" href="mobile.css?v=42" media="(max-width: 700px), (max-height: 500px) and (pointer: coarse), (max-width: 900px) and (max-height: 500px)">
-	<script type="module" src="app.js?v=42"></script>
-	<script type="module" src="wheel.js?v=42"></script>
+	<link rel="stylesheet" href="style.css?v=43">
+	<link rel="stylesheet" href="mobile.css?v=43" media="(max-width: 700px), (max-height: 500px) and (pointer: coarse), (max-width: 900px) and (max-height: 500px)">
+	<script type="module" src="app.js?v=43"></script>
+	<script type="module" src="wheel.js?v=43"></script>
 </head>
 <body>
 	<header>
@@ -32,7 +32,7 @@
 	<main id="main" class="page" aria-live="polite"></main>
 	<div id="dune"></div><!-- am Handy liegt der Sand hier, am PC im footer -->
 	<footer>
-		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Cover Art Archive and Apple (iTunes). Contact: <a href="mailto:Sanylab.legal@gmail.com">Sanylab.legal@gmail.com</a></p>
+		<p>Data from <a href="https://listenbrainz.org">ListenBrainz</a>, covers and genres from Cover Art Archive and Apple (iTunes). Contact: <a href="mailto:Sanylab.legal@gmail.com">Sanylab.legal@gmail.com</a><br><small>Apple and Apple Music are trademarks of Apple Inc., registered in the U.S. and other countries.</small></p>
 		<details id="privacy">
 			<summary>Privacy</summary>
 			<p>No account, no tracking, no ads. This site sets no cookies and has no database of its own: your browser fetches everything directly.</p>
